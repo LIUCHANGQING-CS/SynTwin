@@ -3,6 +3,7 @@ name: SynTwin deployment check
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,7 +12,9 @@ jobs:
   container:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Validate Compose
         run: docker compose -f compose.yaml -f compose.prod.yaml config --quiet
       - name: Build production image
