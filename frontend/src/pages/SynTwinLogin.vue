@@ -58,7 +58,7 @@ async function setupTurnstile(sitekey: string) {
     const api = turnstile()
     if (!api) throw new Error('Turnstile unavailable')
     widget = api.render(challenge.value, {
-        sitekey, action: 'syntwin_auth', size: 'flexible',
+        sitekey, action: 'syntwin_auth', size: 'flexible', language: 'en',
         callback: (value: string) => { token.value = value; securityMessage.value = '' },
         'expired-callback': () => { token.value = ''; if (widget) api.reset(widget) },
         'error-callback': (code: string) => {

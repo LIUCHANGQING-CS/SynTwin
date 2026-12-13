@@ -16,7 +16,7 @@ Email registration requires a verification code and a password.
 
 Allow the site's hostname in the Cloudflare widget settings. Set `SYNTWIN_TURNSTILE_SECRET` in the backend process environment using your secret manager, or in a private dotenv file passed to Uvicorn via `--env-file`. Never put it in frontend config or commit the file. The project site key is the default; override it with `SYNTWIN_TURNSTILE_SITE_KEY` when using a different widget. Set `SYNTWIN_TURNSTILE_HOSTNAME` to the exact browser hostname if it differs from `127.0.0.1`. Restart Uvicorn to apply changes. Registration, password login, and Google login all require server-side verification.
 
-Email/password registration requires a six-digit email code. Set `SYNTWIN_SMTP_PASSWORD` in the backend environment. The sender is `contact@astlora.com` via `smtp.exmail.qq.com:465` (SSL). The send-code endpoint requires Turnstile. Codes expire after ten minutes, have a one-minute resend interval, and allow five failed guesses.
+Email/password registration requires a six-digit email code. Set `SYNTWIN_SMTP_PASSWORD` in the backend environment. Development defaults to the existing QQ SMTP host and account. Production defaults to Gmail SMTP and requires `SYNTWIN_SMTP_USERNAME`. See the [email configuration](../docs/SYNTWIN-DEPLOYMENT.md#registration-email-with-gmail). The send-code endpoint requires Turnstile. Codes expire after ten minutes, have a one-minute resend interval, and allow five failed guesses.
 
 ## Shared bookings and staff review
 
@@ -39,6 +39,6 @@ The launcher reads `SYNTWIN_HOST` and `SYNTWIN_PORT`, defaults to `127.0.0.1:417
 
 The [systemd example](deploy/syntwin.service.example) assumes a `syntwin` service account and an application installed at `/opt/syntwin`. It provides `/var/lib/syntwin` for the SQLite database. Copy existing SQLite data with a SQLite backup before changing the database path, and give the service account access to the database directory. The `.env.production` file must be readable by the service account.
 
-The [Nginx example](deploy/nginx-syntwin.conf.example) uses `scdt.astlora.com` and assumes a TLS certificate already exists at the example paths. Change both the host and certificate paths for a different domain. Test the Nginx configuration before enabling it.
+The [Nginx example](deploy/nginx-syntwin.conf.example) uses `syntwin.astlora.com` and assumes a TLS certificate already exists at the example paths. Change both the host and certificate paths for a different domain. Test the Nginx configuration before enabling it.
 
 Production sets the session cookie's Secure flag and omits simulated seat reservations. Classroom geometry and the underlying timetable in this course project are still sample data.

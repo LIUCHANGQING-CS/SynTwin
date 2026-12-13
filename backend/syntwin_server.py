@@ -1,7 +1,7 @@
 """Start the standalone SynTwin service with its environment configuration."""
 import uvicorn
 
-from syntwin_demo import DIST, PRODUCTION, database, setting
+from syntwin_demo import DIST, EMAIL_DELIVERY_CONFIGURED, PRODUCTION, database, setting
 
 
 def run():
@@ -19,6 +19,7 @@ def run():
             "SYNTWIN_TURNSTILE_SITE_KEY",
             "SYNTWIN_TURNSTILE_SECRET",
             "SYNTWIN_TURNSTILE_HOSTNAME",
+            "SYNTWIN_SMTP_USERNAME",
             "SYNTWIN_SMTP_PASSWORD",
         )
         missing = [key for key in required if not setting(key).strip()]
@@ -26,6 +27,8 @@ def run():
             raise SystemExit("Missing SynTwin production settings: " + ", ".join(missing))
         if setting("SYNTWIN_TURNSTILE_HOSTNAME") in {"127.0.0.1", "localhost", "::1"}:
             raise SystemExit("Set SYNTWIN_TURNSTILE_HOSTNAME to the public hostname.")
+        if not EMAIL_DELIVERY_CONFIGURED:
+            raise SystemExit("Check the SMTP host, port, credentials and ssl/starttls setting.")
         if not (DIST / "index.html").is_file():
             raise SystemExit("Build the SynTwin frontend before starting production.")
 

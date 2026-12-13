@@ -1,9 +1,6 @@
 import { loadSynTwinAccount, syntwinAccount } from '../services/syntwinAuth'
 import { createRouter, createWebHistory } from 'vue-router'
 import SynTwinHome from '../pages/SynTwinHome.vue'
-import CloudSite from '../pages/CloudSite.vue'
-import CloudAuth from '../pages/CloudAuth.vue'
-import { cloudApi, CLOUD_TOKEN_KEY } from '../services/cloud'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -22,14 +19,8 @@ const router = createRouter({
     { path: '/syntwin/profile', redirect: to => ({ path: '/syntwin/workspace', hash: '#profile', query: to.query }) },
     { path: '/admin2223', component: () => import('../pages/SynTwinWorkspace.vue'), meta: { syntwinAuth: true, reviewDemo: true } },
     { path: '/syntwin/workspace', component: () => import('../pages/SynTwinWorkspace.vue'), meta: { syntwinAuth: true } },
-    ...['/products', '/solutions', '/pricing', '/resources', '/contact', '/activities'].map(path => ({ path, component: CloudSite })),
-    { path: '/login', component: CloudAuth },
-    { path: '/register', component: CloudAuth },
-    { path: '/console', redirect: '/console/instances' },
-    { path: '/console/overview', redirect: '/console/instances' },
-    { path: '/console/:section?', component: () => import('../pages/CloudConsole.vue'), meta: { cloudAuth: true } },
-    { path: '/admin', redirect: '/console/admin' },
-    { path: '/portal/:pathMatch(.*)*', redirect: '/console/instances' },
+    { path: '/login', redirect: '/syntwin/login' },
+    { path: '/register', redirect: '/syntwin/login' },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
@@ -42,15 +33,6 @@ router.beforeEach(async to => {
       return { path: '/syntwin/workspace', hash: '#profile', query: { next: 'admin2223' } }
     }
   }
-  if (!to.meta.cloudAuth) return true
-  if (!sessionStorage.getItem(CLOUD_TOKEN_KEY)) return { path: '/login', query: { redirect: to.fullPath } }
-  try { await cloudApi.get('/me'); return true }
-  catch (error: any) {
-    if (error.response?.status === 401) {
-      sessionStorage.removeItem(CLOUD_TOKEN_KEY)
-      return { path: '/login', query: { redirect: to.fullPath } }
-    }
-    return true // The console displays transient service errors without deleting a valid session.
-  }
+  return true
 })
 export default router

@@ -19,6 +19,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 from pathlib import Path
 from email.message import EmailMessage
+from email.utils import formataddr
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -45,12 +46,19 @@ GOOGLE_CLIENT_ID = setting(
 )
 TURNSTILE_SITE_KEY = setting("SYNTWIN_TURNSTILE_SITE_KEY", "0x4AAAAAAFlWqY0jARf0sAUB")
 TURNSTILE_SECRET = setting("SYNTWIN_TURNSTILE_SECRET", "")
-TURNSTILE_HOSTNAME = setting("SYNTWIN_TURNSTILE_HOSTNAME", "127.0.0.1")
-SMTP_HOST = "smtp.exmail.qq.com"
-SMTP_PORT = 465
-SMTP_SENDER = "contact@astlora.com"
-SMTP_PASSWORD = setting("SYNTWIN_SMTP_PASSWORD", "")
-EMAIL_DELIVERY_CONFIGURED = bool(SMTP_PASSWORD)
+TURNSTILE_HOSTNAME = setting("SYNTWIN_TURNSTILE_HOSTNAME", "127.0.0.1").strip().lower()
+SMTP_HOST = setting("SYNTWIN_SMTP_HOST", "smtp.gmail.com" if PRODUCTION else "smtp.exmail.qq.com").strip()
+SMTP_SECURITY = setting("SYNTWIN_SMTP_SECURITY", "ssl").strip().lower()
+SMTP_PORT = int(setting("SYNTWIN_SMTP_PORT", "587" if SMTP_SECURITY == "starttls" else "465"))
+SMTP_USERNAME = setting("SYNTWIN_SMTP_USERNAME", "" if PRODUCTION else "contact@astlora.com").strip()
+SMTP_SENDER = setting("SYNTWIN_SMTP_FROM", SMTP_USERNAME).strip()
+SMTP_SENDER_NAME = setting("SYNTWIN_SMTP_FROM_NAME", "SynTwin")
+SMTP_PASSWORD = setting("SYNTWIN_SMTP_PASSWORD")
+EMAIL_DELIVERY_CONFIGURED = (
+    all((SMTP_HOST, SMTP_USERNAME, SMTP_SENDER, SMTP_PASSWORD))
+    and SMTP_SECURITY in {"ssl", "starttls"}
+    and 1 <= SMTP_PORT <= 65535
+)
 EMAIL_CODE_TTL = 600
 EMAIL_CODE_COOLDOWN = 60
 AGREEMENT_VERSION = "2026-12-12.1"
@@ -147,7 +155,7 @@ class Registration(Credentials):
 
 def send_registration_email(email: str, code: str):
     message = EmailMessage()
-    message["From"] = f"SynTwin <{SMTP_SENDER}>"
+    message["From"] = formataddr((SMTP_SENDER_NAME, SMTP_SENDER))
     message["To"] = email
     message["Subject"] = "Your SynTwin verification code"
     message.set_content(
@@ -155,8 +163,15 @@ def send_registration_email(email: str, code: str):
         "If you did not request this code, you can ignore this email."
     )
     try:
-        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=10, context=ssl.create_default_context()) as smtp:
-            smtp.login(SMTP_SENDER, SMTP_PASSWORD)
+        tls_context = ssl.create_default_context()
+        connection = (
+            smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=10, context=tls_context)
+            if SMTP_SECURITY == "ssl" else smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10)
+        )
+        with connection as smtp:
+            if SMTP_SECURITY == "starttls":
+                smtp.starttls(context=tls_context)
+            smtp.login(SMTP_USERNAME, SMTP_PASSWORD)
             smtp.send_message(message)
     except (OSError, smtplib.SMTPException):
         raise HTTPException(503, "Email delivery failed. Please try again later.") from None

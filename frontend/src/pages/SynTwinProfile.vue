@@ -14,6 +14,7 @@ const signer = ref('')
 const accepted = ref(false)
 const pending = ref(false)
 const readingAvatar = ref(false)
+const avatarInput = ref<HTMLInputElement>()
 const error = ref('')
 const saved = ref(false)
 
@@ -75,9 +76,11 @@ async function save() {
             <label>{{ 'Nickname' }}<input v-model.trim="profile.nickname" maxlength="60" required /></label>
             <label>{{ 'Student ID' }}<input v-model.trim="profile.studentId" maxlength="30" pattern="[A-Za-z0-9\-]+" required /></label>
             <label>{{ 'Faculty' }}<input v-model.trim="profile.faculty" maxlength="100" required /></label>
-            <label class="wide">{{ 'Avatar' }} <small>Optional · PNG or JPEG, up to 256 KB</small>
-              <input type="file" accept="image/png,image/jpeg" :disabled="pending" @change="selectAvatar" />
-            </label>
+            <div class="wide avatar-picker">
+              <strong>Avatar</strong><small>Optional · PNG or JPEG, up to 256 KB</small>
+              <input ref="avatarInput" type="file" accept="image/png,image/jpeg" hidden :disabled="pending" @change="selectAvatar" />
+              <button type="button" :disabled="pending || readingAvatar" @click="avatarInput?.click()">Choose image</button>
+            </div>
             <div v-if="profile.avatar" class="wide avatar"><img :src="profile.avatar" alt="Profile avatar preview" width="56" height="56" /><button type="button" :disabled="pending" @click="profile.avatar = ''">{{ 'Remove avatar' }}</button></div>
             <label class="wide">{{ 'Profile signature' }} <small>Optional · a short line about you</small><input v-model.trim="profile.tagline" maxlength="120" /></label>
             <label class="wide">{{ 'Bio' }} <small>{{ 'Optional' }}</small><textarea v-model.trim="profile.bio" rows="3" maxlength="500"></textarea></label>
@@ -116,5 +119,6 @@ h1{font-size:clamp(25px,4vw,32px);line-height:1.15;font-weight:750;margin:0}h2{f
 form{display:grid;gap:16px}form>section{background:white;border:1px solid #dce4ed;border-radius:8px;padding:clamp(16px,4vw,28px)}section p{margin:4px 0 14px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}.wide{grid-column:1/-1}label{display:grid;gap:5px;font-size:14px;font-weight:650}small{font-weight:400}
 input:not([type=checkbox]),textarea{border:1px solid #b6c5d8;border-radius:5px;padding:8px 10px;width:100%;font-weight:400}input[readonly]{background:#f1f5f9}.avatar,.form-actions,.agreement-check{display:flex;align-items:center;gap:12px}.avatar img{object-fit:cover;border-radius:50%}.agreement-check{margin:17px 0;align-items:flex-start}.agreement-check input{margin-top:4px}dt{font-weight:700}dd{margin:4px 0 12px}
 button,.profile-shell a{color:#174ab9}button{cursor:pointer}.primary{background:#174ab9;color:#fff;border-radius:6px;padding:10px 16px;font-weight:650}.primary:disabled{opacity:.6}.form-actions{justify-content:flex-end;flex-wrap:wrap}.saved{color:#20533c;margin:0}.error{color:#a12336;margin:0}
+.avatar-picker{display:grid;justify-items:start;gap:4px;font-size:14px}.avatar-picker button{min-height:44px;border:1px solid currentColor;border-radius:5px;padding:6px 12px;background:transparent;font-weight:650}
 @media(max-width:580px){.fields{grid-template-columns:1fr}}
 </style>

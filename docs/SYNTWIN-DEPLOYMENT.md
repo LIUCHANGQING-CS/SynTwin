@@ -18,7 +18,13 @@ docker compose -f compose.yaml -f compose.prod.yaml up -d --build
 curl -fsS http://127.0.0.1:4175/healthz
 ```
 
-The override publishes container port **4175** only on the host loopback. Set `SYNTWIN_PUBLISHED_PORT` to change the host port and match it in the [Nginx upstream](../backend/deploy/nginx-syntwin.conf.example). The example uses the previously configured domain `scdt.astlora.com` and assumes its TLS certificate is already installed. Test the Nginx configuration before enabling it.
+The override publishes container port **4175** only on the host loopback. Set `SYNTWIN_PUBLISHED_PORT` to change the host port and match it in the [Nginx upstream](../backend/deploy/nginx-syntwin.conf.example). The example uses the production domain `syntwin.astlora.com` and assumes its TLS certificate is already installed. Test the Nginx configuration before enabling it.
+
+## Registration email with Gmail
+
+Set `SYNTWIN_SMTP_HOST=smtp.gmail.com`, `SYNTWIN_SMTP_PORT=465`, and `SYNTWIN_SMTP_SECURITY=ssl`. Use your complete Gmail or Google Workspace address for `SYNTWIN_SMTP_USERNAME`, and put its [Google App Password](https://support.google.com/accounts/answer/185833) in `SYNTWIN_SMTP_PASSWORD`. App Passwords require 2-Step Verification and may be disabled by a Workspace policy. For port 587, set `SYNTWIN_SMTP_SECURITY=starttls`.
+
+Leave `SYNTWIN_SMTP_FROM` empty to send from the login address, or set it to a sender alias already configured in Gmail. `SYNTWIN_SMTP_FROM_NAME` defaults to `SynTwin`. Google OAuth sign-in and SMTP email delivery use separate credentials.
 
 ## Existing database and administration
 
