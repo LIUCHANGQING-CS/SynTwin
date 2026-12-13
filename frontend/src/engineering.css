@@ -1,0 +1,178 @@
+/* Shared layout and components: restrained engineering interface. */
+:root{--cloud-blue:#1a73e8;--cloud-ink:#202124;--cloud-muted:#5f6368;--cloud-line:#dadce0;--cloud-paper:#fff;--cloud-tint:#f8f9fa;--page-background:#fff}
+:root[data-theme=dark]{--cloud-blue:#8ab4f8;--cloud-ink:#e8eaed;--cloud-muted:#bdc1c6;--cloud-line:#3c4043;--cloud-paper:#202124;--cloud-tint:#292a2d;--page-background:#202124}
+:root body{background:var(--cloud-paper);color:var(--cloud-ink)}
+:root :is(.cloud-site,.cloud-console,.cloud-auth){font-family:Arial,'PingFang SC','Microsoft YaHei',sans-serif;color:var(--cloud-ink);font-size:14px;font-weight:400;background:var(--cloud-paper);letter-spacing:0}
+:root :is(.cloud-site,.cloud-console,.cloud-auth) :is(button,input,select,textarea){font-family:inherit;letter-spacing:0}
+:root :is(.cloud-site,.cloud-console,.cloud-auth) h1{font-size:40px;line-height:1.25;font-weight:400;letter-spacing:-.025em;color:var(--cloud-ink)}
+:root .cloud-console h1{font-size:24px;letter-spacing:0;font-weight:400}
+:root :is(.cloud-site,.cloud-console,.cloud-auth) h2{font-size:22px;font-weight:400;letter-spacing:0;color:var(--cloud-ink)}
+:root .cloud-console h2{font-size:16px;font-weight:500}
+:root :is(.cloud-site,.cloud-console,.cloud-auth) h3{font-weight:500;letter-spacing:0}
+:root .cloud-site p{line-height:1.7}
+:root .cloud-container{width:min(1200px,calc(100% - 80px))}
+:root .cloud-btn{border-radius:4px;min-height:36px;padding:9px 18px;font-size:13px;font-weight:500;box-shadow:none;gap:10px;background:var(--cloud-paper);border:1px solid var(--cloud-line);color:var(--cloud-blue)}
+:root .cloud-btn.primary{background:#1a73e8;color:#fff;border-color:#1a73e8;box-shadow:none}
+:root .cloud-btn.primary:hover{background:#1765cc;border-color:#1765cc}
+:root[data-theme=dark] .cloud-btn.primary{background:#8ab4f8;color:#202124;border-color:#8ab4f8}
+:root[data-theme=dark] .cloud-btn.primary:hover{background:#aecbfa}
+:root .cloud-btn:disabled{opacity:.45;cursor:not-allowed}
+:root .text-link{font-size:13px;font-weight:500;color:var(--cloud-blue)}
+:root :is(.cloud-table,.resource-name){font-size:13px;letter-spacing:0;font-family:inherit;font-variant-numeric:tabular-nums}
+:root .cloud-table th{font-size:12px;font-weight:500;background:var(--cloud-tint);color:var(--cloud-muted);padding:13px 18px;border-bottom:1px solid var(--cloud-line);text-transform:none}
+:root .cloud-table td{font-size:13px;color:var(--cloud-ink);padding:15px 18px;border-bottom:1px solid var(--cloud-line)}
+:root .cloud-table tbody tr:hover{background:var(--cloud-tint)}
+:root .cloud-table td small{font-size:11px;color:var(--cloud-muted)}
+:root .field-help,:root .summary-help,:root .section-description,:root .muted{font-size:12px;line-height:1.65;color:var(--cloud-muted)}
+:root :is(.console-panel,.server-info-panel,.product-card,.metric-card,.starter-plan,.verification-card,.support-new-form,.support-conversation,.identity-card,.identity-guide,.price-summary,.spec-option,.cloud-modal,.activity-card,.server-empty){border-color:var(--cloud-line);border-radius:4px;box-shadow:none;background:var(--cloud-paper)}
+:root :is(.product-card,.starter-plan,.activity-card):hover{transform:none;box-shadow:none}
+:root :is(.notice,.identity-prompt,.portal-access-strip){border:1px solid var(--cloud-line);border-left:3px solid var(--cloud-blue);border-radius:2px;background:var(--cloud-tint);box-shadow:none;color:var(--cloud-muted);font-size:12px;line-height:1.6}
+:root :is(.console-panel-header,.server-panel-title){padding:16px 20px;border-color:var(--cloud-line)}
+:root :is(.console-panel-header,.server-panel-title)>span{font-size:11px;color:var(--cloud-muted)}
+:root :is(.eyebrow,.workspace-eyebrow,.card-index,.build-orbit,.auth-circle,.footer-tag,.hero-facts,.infrastructure-art,.trust-strip){display:none}
+:root .product-symbol,:root .server-os-icon,:root .identity-symbol,:root .verification-symbol{border-radius:3px;background:transparent;box-shadow:none;color:var(--cloud-blue);border:0}
+:root :is(.console-form,.auth-form,.identity-form) input:not([type=checkbox]),:root :is(.console-form,.auth-form,.identity-form) select,:root :is(.console-form,.auth-form,.identity-form) textarea{font-size:14px;color:var(--cloud-ink);background:var(--cloud-paper);border:1px solid var(--cloud-line);border-radius:4px;box-shadow:none;min-height:40px}
+:root :is(.console-form,.auth-form,.identity-form) label{font-size:12px;color:var(--cloud-muted)}
+:root :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--cloud-blue);outline-offset:3px}
+:root .cloud-brand{gap:10px;color:var(--cloud-ink)}
+:root .cloud-brand .brand-mark{display:inline-flex;width:25px;height:25px;transform:none;background:none;position:static;color:var(--cloud-blue)}
+:root .cloud-brand b{font:500 20px Arial,sans-serif;letter-spacing:-.4px;color:var(--cloud-ink)}
+:root .cloud-brand b>span{font:400 20px Arial,sans-serif;letter-spacing:-.4px;color:var(--cloud-muted);margin-left:0}
+/* Public navigation: brand, product navigation, utilities. */
+:root .site-masthead{background:var(--cloud-paper);color:var(--cloud-ink);border-bottom:1px solid var(--cloud-line);box-shadow:none}
+:root .masthead-inner{height:64px;gap:28px;padding-inline:28px}
+:root .masthead-mobile-home{display:flex;white-space:nowrap;font:500 19px Arial,sans-serif;letter-spacing:-.4px;color:var(--cloud-ink);margin-right:0}
+:root .masthead-main-nav{gap:25px}
+:root .masthead-nav-label,:root .masthead-utility-link{font-size:13px;transform:none;letter-spacing:0;color:var(--cloud-muted)}
+:root .masthead-utilities{gap:18px}
+:root .masthead-chevron{position:static;transform:none;padding:0 0 0 5px}
+:root .masthead-nav-group{gap:0}
+:root .masthead-nav-group:first-child,:root .masthead-main-nav>a[href='/solutions'],:root .masthead-main-nav>.masthead-contact,:root .masthead-contact-icon{display:none}
+:root .masthead-console{border:1px solid var(--cloud-line);padding:8px 14px;border-radius:4px;color:var(--cloud-blue)}
+:root .preference-button{border-color:var(--cloud-line);background:transparent;color:var(--cloud-muted);border-radius:4px}
+/* Product landing pages. */
+.engineering-intro{display:grid;grid-template-columns:1fr 1fr;gap:80px;padding-block:80px 72px;align-items:center}
+.product-context{font-size:12px;color:var(--cloud-muted);margin-bottom:22px}
+:root .engineering-intro h1{font-size:48px;margin:0 0 24px;letter-spacing:-.03em}
+.engineering-intro>div>p{font-size:17px;color:var(--cloud-muted);line-height:1.8;margin:0 0 28px}
+.intro-meta{display:flex;gap:0;margin-top:28px;color:var(--cloud-muted);font-size:12px}
+.intro-meta span+span{border-left:1px solid var(--cloud-line);margin-left:16px;padding-left:16px}
+.intro-specification{border:1px solid var(--cloud-line);border-radius:4px;overflow:hidden;background:var(--cloud-paper)}
+.specification-title{display:flex;align-items:center;gap:10px;padding:18px 20px;border-bottom:1px solid var(--cloud-line)}
+:root .specification-title h2{font-size:15px;font-weight:500}
+.specification-title>span{font-size:11px;color:var(--cloud-muted);margin-left:auto}
+.intro-specification>.cloud-table{width:100%}.intro-specification>.cloud-table td,.intro-specification>.cloud-table th{padding:15px;font-size:12px}
+.intro-specification>p{font-size:11px;color:var(--cloud-muted);padding:14px 18px;margin:0;background:var(--cloud-tint)}
+.engineering-products,.engineering-plans{padding-block:42px 54px;border-top:1px solid var(--cloud-line)}
+:root .section-heading{margin-bottom:26px;align-items:center}
+.engineering-product-list{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--cloud-line);border-radius:4px}
+.engineering-product-list>a{padding:28px;position:relative;color:var(--cloud-ink)}
+.engineering-product-list>a+a{border-left:1px solid var(--cloud-line)}
+.engineering-product-list>a>svg:first-child{color:var(--cloud-blue);margin-bottom:20px}
+.engineering-product-list h3{font-size:17px;margin:0 0 10px}
+.engineering-product-list p{font-size:13px;color:var(--cloud-muted);margin:0;max-width:90%}
+.engineering-product-list>a>svg:last-child{position:absolute;right:22px;top:28px;color:var(--cloud-muted)}
+.engineering-product-list>a:hover{background:var(--cloud-tint)}
+.engineering-help{display:flex;align-items:center;gap:40px;padding-block:36px 60px;border-top:1px solid var(--cloud-line)}
+.engineering-help>div{margin-right:auto}.engineering-help p{font-size:13px;color:var(--cloud-muted);margin-top:10px}
+:root .page-hero{padding-block:60px 42px;min-height:0;background:none}
+:root .page-hero h1{font-size:40px;margin-bottom:20px}
+:root .page-hero p{font-size:16px;line-height:1.8;color:var(--cloud-muted)}
+:root .section-space{padding-block:48px}
+:root .product-grid{gap:0;border:1px solid var(--cloud-line);border-radius:4px;overflow:hidden}
+:root .product-grid>.product-card{border:0;border-radius:0;padding:28px}
+:root .product-grid>.product-card+.product-card{border-left:1px solid var(--cloud-line)}
+:root .control-section{background:var(--cloud-tint);border-block:1px solid var(--cloud-line)}
+:root .cloud-footer{background:var(--cloud-tint);border-top:1px solid var(--cloud-line);color:var(--cloud-muted);padding-block:36px 20px}
+/* Console: flat surfaces, high density, stable table columns. */
+:root .cloud-console .console-header{height:56px;padding-inline:24px;background:var(--cloud-paper);border-bottom:1px solid var(--cloud-line)}
+:root .cloud-console .console-layout{grid-template-columns:216px minmax(0,1fr)}
+:root .cloud-console .console-sidebar{top:56px;height:calc(100vh - 56px);background:var(--cloud-paper);padding:24px 12px;border-right:1px solid var(--cloud-line)}
+:root .cloud-console .console-sidebar nav a{font-size:13px;padding:11px 16px;border-radius:0 20px 20px 0;gap:12px;color:var(--cloud-muted)}
+:root .cloud-console .console-sidebar .router-link-active{background:#e8f0fe;color:#1967d2}
+:root[data-theme=dark] .cloud-console .console-sidebar .router-link-active{background:#394457;color:#8ab4f8}
+:root .cloud-console .console-sidebar svg{width:18px;height:18px;stroke-width:1.6}
+:root .cloud-console .console-main{padding:28px 32px 48px;max-width:none;min-width:0;background:var(--cloud-paper)}
+:root .console-title-row,:root .workspace-heading{margin-bottom:24px}
+:root .console-title-row p,:root .workspace-heading>div>p{font-size:12px;color:var(--cloud-muted);line-height:1.6}
+:root .console-main .workspace-tools .cloud-btn{font-size:13px;min-height:36px}
+:root .console-main .workspace-refresh{width:36px;height:36px;border-radius:4px}
+:root .server-resource-table{border:1px solid var(--cloud-line);border-radius:4px;max-width:100%}
+.resource-name{border:0;background:none;color:var(--cloud-blue);font-weight:500;cursor:pointer;padding:0;text-align:left}
+.resource-secondary{display:block;margin-top:5px;font-size:11px;color:var(--cloud-muted);font-family:monospace}
+:root .server-list-toolbar{margin-bottom:16px;border:0}
+:root .server-tabs{gap:24px}:root .server-tabs button{font-size:13px;padding:12px 0}
+:root .server-search input{font-size:13px;min-height:36px;border-color:var(--cloud-line);border-radius:4px}
+:root .power-tag,:root .status-badge,:root .ticket-status{font-size:11px;font-weight:400;border-radius:3px;padding:3px 7px;box-shadow:none}
+:root .power-tag.running,:root .status-badge.running,:root .status-badge.active,:root .status-badge.completed{color:#137333;background:#e6f4ea;border-color:#ceead6}
+:root[data-theme=dark] .power-tag.running,:root[data-theme=dark] .status-badge.active{color:#81c995;background:#263c2c;border-color:#3c6044}
+:root .server-empty{padding:48px 24px;border:1px solid var(--cloud-line);border-style:solid;min-height:220px}
+:root .server-empty h2{font-size:19px;font-weight:400}:root .server-empty p{font-size:13px}
+:root .first-server .empty-server-mark{background:none;box-shadow:none;border:0;color:var(--cloud-muted);padding:0;margin-bottom:18px}
+:root .detail-hardware-grid{border:1px solid var(--cloud-line);border-radius:4px;background:var(--cloud-paper);margin-bottom:20px}
+:root .detail-hardware-grid strong{font:400 24px Arial,sans-serif;color:var(--cloud-ink);font-variant-numeric:tabular-nums}
+:root .detail-hardware-grid span,:root .detail-hardware-grid small{font-size:11px;color:var(--cloud-muted)}
+:root .detail-hardware-grid svg{color:var(--cloud-muted);stroke-width:1.5}
+:root .server-info-list dt,:root .server-info-list dd{font-size:12px;color:var(--cloud-muted)}
+:root .server-info-list dd{color:var(--cloud-ink)}
+:root .server-panel-title h2{font-size:15px;font-weight:500}
+:root .resource-usage-grid>div{padding:20px}:root .resource-usage-grid strong{font-size:21px;color:var(--cloud-ink);font-family:Arial,sans-serif;font-weight:400}
+:root .resource-usage-grid small,:root .resource-usage-grid label{font-size:11px;color:var(--cloud-muted)}
+:root .usage-track{height:4px;border-radius:0;background:var(--cloud-tint)}:root .usage-track i{border-radius:0;background:var(--cloud-blue)}
+:root .compute-kpis{gap:0;border:1px solid var(--cloud-line);border-radius:4px}
+:root .compute-kpis>article{border:0;box-shadow:none;border-radius:0;background:none}
+:root .compute-kpis>article+article{border-left:1px solid var(--cloud-line)}
+:root .compute-kpis strong{font:400 28px Arial,sans-serif;color:var(--cloud-ink)}
+:root .console-main .instance-view-tabs{gap:26px;margin-block:20px;font-size:13px}
+:root .console-main .instance-view-tabs button{font-size:13px}
+:root .self-service-actions button,:root .self-service-actions>a{border-color:var(--cloud-line);border-radius:4px;background:var(--cloud-paper);box-shadow:none}
+:root .self-service-actions svg{color:var(--cloud-muted)}
+/* Authentication is a utility form, not a marketing split-screen. */
+:root .cloud-auth{display:flex;justify-content:center;align-items:center;min-height:100vh;padding:80px 20px 40px;background:var(--cloud-tint);position:relative}
+:root .auth-story{display:contents}
+:root .auth-story>*{display:none}
+:root .auth-story>.cloud-brand{display:flex;position:absolute;left:32px;top:24px}
+:root .auth-form-wrap{background:var(--cloud-paper);border:1px solid var(--cloud-line);border-radius:6px;padding:28px 32px 32px;width:440px;max-width:100%;flex:none;min-height:0}
+:root .auth-preferences{width:100%;margin:0 0 20px}
+:root .auth-form{width:100%;max-width:none}
+:root .auth-form h2{font-size:24px;font-weight:400;margin-bottom:12px}
+:root .auth-form>p{font-size:13px;color:var(--cloud-muted);line-height:1.7}
+:root .auth-form label{font-size:12px}
+:root .auth-form .eyebrow{display:none}
+:root .auth-form .cloud-btn{width:100%;margin-top:12px}
+:root .modal-backdrop{backdrop-filter:none;background:rgb(32 33 36 / 45%)}
+:root .cloud-modal{border-radius:6px;box-shadow:0 8px 28px rgb(0 0 0 / 18%)}
+@media(max-width:1200px){:root .masthead-nav-group:first-child,:root .masthead-main-nav>a[href='/solutions'],:root .masthead-main-nav>.masthead-contact{display:flex}:root .masthead-main-nav.open{background:var(--cloud-paper);border-color:var(--cloud-line)}.engineering-intro{gap:40px}:root .cloud-console .console-main{padding:24px}}
+@media(max-width:800px){:root .cloud-container{width:calc(100% - 40px)}.engineering-intro{grid-template-columns:1fr;padding-block:44px;gap:36px}:root .engineering-intro h1{font-size:36px}.engineering-intro>div>p{font-size:15px}.engineering-product-list{grid-template-columns:1fr}.engineering-product-list>a+a{border-left:0;border-top:1px solid var(--cloud-line)}.engineering-help{gap:24px;flex-wrap:wrap}.engineering-help>div{width:100%}:root .cloud-console .console-layout{display:block}:root .cloud-console .console-sidebar{height:auto;position:sticky;top:56px;padding:4px 12px;border-right:0;border-bottom:1px solid var(--cloud-line);overflow-x:auto}:root .cloud-console .console-sidebar nav{flex-direction:row;min-width:max-content}:root .cloud-console .console-sidebar nav a{border-radius:3px;padding:10px 12px;font-size:12px}:root .cloud-console .console-main{padding:22px 16px}:root .cloud-console .sidebar-label,:root .cloud-console .sidebar-bottom{display:none}:root .product-grid{grid-template-columns:1fr}:root .product-grid>.product-card+.product-card{border-left:0;border-top:1px solid var(--cloud-line)}:root .page-hero h1{font-size:32px}:root .cloud-console .console-header{padding-inline:16px}.engineering-plans{padding-block:32px}.intro-specification>.cloud-table td,.intro-specification>.cloud-table th{padding:12px}}
+@media(max-width:480px){:root .masthead-inner{padding-inline:16px;gap:12px}:root .masthead-mobile-home{font-size:17px}:root .masthead-utilities{gap:10px}:root .masthead-console{border:0;padding:0;font-size:12px}:root .masthead-more-wrap{display:none}:root .auth-form-wrap{padding:24px 20px}:root .cloud-auth{padding:80px 16px 24px}:root .auth-story>.cloud-brand{left:20px}:root .cloud-console .cloud-brand b,:root .cloud-console .cloud-brand b>span{font-size:17px}.engineering-intro .hero-buttons{gap:10px}.intro-meta{font-size:11px}.intro-meta span+span{margin-left:12px;padding-left:12px}:root .compute-kpis{grid-template-columns:1fr 1fr}:root .compute-kpis>article:nth-child(3){border-left:0;border-top:1px solid var(--cloud-line)}:root .compute-kpis>article:nth-child(4){border-top:1px solid var(--cloud-line)}}
+:root .site-masthead .masthead-contact-icon{display:none}
+:root .site-masthead .masthead-mobile-home{display:flex;font:500 19px Arial,sans-serif;color:var(--cloud-ink);margin-right:0;white-space:nowrap}
+:root .site-masthead .masthead-main-nav>.masthead-nav-group:first-child,:root .site-masthead .masthead-main-nav>a[href='/solutions'],:root .site-masthead .masthead-main-nav>.masthead-contact{display:none}
+:root .site-masthead .masthead-inner{height:64px;gap:28px}
+:root .site-masthead .masthead-nav-label,:root .site-masthead .masthead-utility-link{font-size:13px;letter-spacing:0;transform:none}
+@media(max-width:1200px){:root .site-masthead .masthead-main-nav.open>.masthead-nav-group:first-child,:root .site-masthead .masthead-main-nav.open>a[href='/solutions'],:root .site-masthead .masthead-main-nav.open>.masthead-contact{display:flex}}
+@media(max-width:600px){:root .site-masthead .masthead-inner{gap:12px}:root .site-masthead .masthead-mobile-home{font-size:17px}:root .site-masthead .masthead-more-wrap{display:none}}
+/* The public site explains the product; the console stays an operational tool. */
+.engineering-use-cases{padding-block:48px;border-top:1px solid var(--cloud-line)}
+.engineering-product-list>article{padding:28px}
+.engineering-product-list>article+article{border-left:1px solid var(--cloud-line)}
+.engineering-product-list>article>span{display:block;margin-top:22px;font-size:12px;color:var(--cloud-blue)}
+.engineering-operations{padding-block:52px;display:grid;grid-template-columns:1fr 1fr;gap:80px;border-top:1px solid var(--cloud-line)}
+.engineering-operations>div>p{font-size:14px;color:var(--cloud-muted);margin-block:18px 24px}
+.engineering-operations ol{list-style:none;margin:0;padding:0}
+.engineering-operations li{display:flex;gap:24px;padding:18px 0;border-bottom:1px solid var(--cloud-line)}
+.engineering-operations li:first-child{padding-top:0}.engineering-operations li>span{font:12px monospace;color:var(--cloud-muted);padding-top:3px}
+.engineering-operations h3{font-size:16px;margin-bottom:8px}.engineering-operations li p{font-size:13px;color:var(--cloud-muted)}
+:root .cloud-console .console-breadcrumb{display:none}
+:root .cloud-console .starter-plans{display:none}
+:root .cloud-console .first-server{border:0;background:none;min-height:260px}
+:root .cloud-console .empty-server-mark{display:none}
+:root .cloud-console .account-avatar{display:none}
+:root .cloud-console .console-header .account-email{font-size:12px;color:var(--cloud-muted)}
+:root .cloud-console .balance-banner{border:1px solid var(--cloud-line);border-radius:4px;background:var(--cloud-paper);box-shadow:none;color:var(--cloud-ink);padding:22px 24px}
+:root .cloud-console .balance-banner strong{font:400 28px Arial,sans-serif;color:var(--cloud-ink)}
+:root .cloud-console .balance-banner p{font-size:12px;color:var(--cloud-muted)}
+:root .cloud-console .dashboard-shortcuts>a{border:0;border-bottom:1px solid var(--cloud-line);border-radius:0;box-shadow:none;background:none}
+:root .cloud-console .verification-card-grid{gap:20px}
+@media(max-width:800px){.engineering-operations{grid-template-columns:1fr;gap:30px;padding-block:36px}.engineering-product-list>article+article{border-left:0;border-top:1px solid var(--cloud-line)}}
+@media(max-width:600px){:root .cloud-console .workspace-heading{flex-direction:column;align-items:stretch;gap:16px}:root .cloud-console .workspace-heading h1{white-space:nowrap}:root .cloud-console .workspace-tools{align-self:flex-end}:root .cloud-console .workspace-tools .cloud-btn{white-space:nowrap}}

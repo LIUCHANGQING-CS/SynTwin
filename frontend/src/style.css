@@ -1,0 +1,4 @@
+@import "tailwindcss";
+html,body,#app{min-height:100%;margin:0;padding:0;background:var(--page-background,#fff)}
+html{color-scheme:light;scroll-behavior:smooth}
+::selection{background:#dbe8ff;color:#1244a2}

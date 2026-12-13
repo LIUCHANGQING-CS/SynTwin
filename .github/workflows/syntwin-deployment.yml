@@ -1,0 +1,34 @@
+name: SynTwin deployment check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose
+        run: docker compose -f compose.yaml -f compose.prod.yaml config --quiet
+      - name: Build production image
+        run: docker build -t syntwin:ci .
+      - name: Start production smoke test
+        run: |
+          docker run -d --name syntwin-ci -p 127.0.0.1:4175:4175 \
+            -e SYNTWIN_GOOGLE_CLIENT_ID=fixture \
+            -e SYNTWIN_TURNSTILE_SITE_KEY=fixture \
+            -e SYNTWIN_TURNSTILE_SECRET=fixture \
+            -e SYNTWIN_TURNSTILE_HOSTNAME=example.test \
+            -e SYNTWIN_SMTP_PASSWORD=fixture \
+            syntwin:ci
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4175/healthz
+          curl -fsS -o /tmp/syntwin-index.html http://127.0.0.1:4175/
+          grep -q 'SynTwin' /tmp/syntwin-index.html
+          test "$(curl -sS -o /dev/null -w '%{http_code}' 'http://127.0.0.1:4175/syntwin-api/bookings?review=true')" = 401
+      - name: Collect failed smoke-test logs
+        if: failure()
+        run: docker logs syntwin-ci || true

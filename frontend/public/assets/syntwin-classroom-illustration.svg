@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 450">
+  <title>SYNTWIN classroom illustration</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0v24" fill="none" stroke="#cbd9eb" stroke-width="1"/>
+    </pattern>
+    <g id="desk">
+      <path d="m0 9 56-28 45 22-56 28Z" fill="#eef5ff" stroke="#56759e" stroke-width="2"/>
+      <path d="M0 9v12l45 22 56-28V3M45 31v12" fill="#b5c9e4" stroke="#56759e" stroke-width="2" stroke-linejoin="round"/>
+      <path d="m19 22 15-8 18 9-15 8z" fill="#9be1c4" stroke="#3b7b71" stroke-width="1.4"/>
+    </g>
+  </defs>
+  <rect width="720" height="450" fill="#e7eff9"/>
+  <rect width="720" height="450" fill="url(#grid)"/>
+  <path d="M79 291 351 149l286 137-272 143Z" fill="#c3d4ec"/>
+  <path d="M79 263 351 121l286 137-272 143Z" fill="#fff" stroke="#52749e" stroke-width="2"/>
+  <path d="M79 263v20l286 138 272-143v-20L365 401Z" fill="#a7bfdf" stroke="#52749e" stroke-width="2"/>
+  <path d="M79 263V147L351 5v116Z" fill="#d6e5f6" stroke="#52749e" stroke-width="2"/>
+  <path d="M351 121V5l286 137v116Z" fill="#e4edf8" stroke="#52749e" stroke-width="2"/>
+  <path d="m115 165 176-92v53l-176 92Z" fill="#173553" stroke="#52749e" stroke-width="2"/>
+  <path d="m137 174 104-54m-104 69 60-31" stroke="#a0c5f1" stroke-width="4" stroke-linecap="round"/>
+  <path d="m397 55 75 36v60l-75-36zm109 52 75 36v60l-75-36z" fill="#f5faff" stroke="#708db3" stroke-width="2"/>
+  <path d="m435 73 0 60m108-8 0 59" stroke="#89a5c8" stroke-width="2"/>
+  <use href="#desk" x="285" y="163"/><use href="#desk" x="357" y="199"/><use href="#desk" x="429" y="235"/>
+  <use href="#desk" x="219" y="197"/><use href="#desk" x="291" y="233"/><use href="#desk" x="363" y="269"/>
+  <use href="#desk" x="153" y="231"/><use href="#desk" x="225" y="267"/><use href="#desk" x="297" y="303"/>
+  <path d="m470 336 57-30h52" stroke="#21746e" stroke-width="2" fill="none"/>
+  <circle cx="470" cy="336" r="5" fill="#8fe3c5" stroke="#21746e" stroke-width="2"/>
+  <rect x="542" y="291" width="123" height="29" rx="5" fill="#13364b"/>
+  <text x="603" y="310" text-anchor="middle" fill="#e8faf4" font-family="system-ui,sans-serif" font-size="12">Shared study</text>
+</svg>

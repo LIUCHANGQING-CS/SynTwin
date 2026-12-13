@@ -1,0 +1,31 @@
+services:
+  syntwin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "4175"
+    environment:
+      SYNTWIN_ENV: production
+      SYNTWIN_HOST: 0.0.0.0
+      SYNTWIN_PORT: "4175"
+      SYNTWIN_DB: /data/syntwin_accounts.sqlite3
+      SYNTWIN_TRUSTED_PROXIES: ${SYNTWIN_TRUSTED_PROXIES:-127.0.0.1,::1}
+      SYNTWIN_ADMIN_EMAILS: ${SYNTWIN_ADMIN_EMAILS:-}
+      SYNTWIN_GOOGLE_CLIENT_ID: ${SYNTWIN_GOOGLE_CLIENT_ID:-}
+      SYNTWIN_TURNSTILE_SITE_KEY: ${SYNTWIN_TURNSTILE_SITE_KEY:-}
+      SYNTWIN_TURNSTILE_SECRET: ${SYNTWIN_TURNSTILE_SECRET:-}
+      SYNTWIN_TURNSTILE_HOSTNAME: ${SYNTWIN_TURNSTILE_HOSTNAME:-scdt.astlora.com}
+      SYNTWIN_SMTP_PASSWORD: ${SYNTWIN_SMTP_PASSWORD:-}
+    volumes:
+      - syntwin-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:4175/healthz', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  syntwin-data:

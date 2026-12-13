@@ -1,0 +1,7 @@
+.env
+.env.production
+.venv/
+__pycache__/
+*.py[cod]
+synora_dev.db
+*.db*.bak

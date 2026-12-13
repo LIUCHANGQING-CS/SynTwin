@@ -1,0 +1,4 @@
+services:
+  syntwin:
+    ports:
+      - "127.0.0.1:${SYNTWIN_PUBLISHED_PORT:-4175}:4175"
