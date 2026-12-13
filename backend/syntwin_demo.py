@@ -51,8 +51,8 @@ SMTP_HOST = setting("SYNTWIN_SMTP_HOST", "smtp.gmail.com" if PRODUCTION else "sm
 SMTP_SECURITY = setting("SYNTWIN_SMTP_SECURITY", "ssl").strip().lower()
 SMTP_PORT = int(setting("SYNTWIN_SMTP_PORT", "587" if SMTP_SECURITY == "starttls" else "465"))
 SMTP_USERNAME = setting("SYNTWIN_SMTP_USERNAME", "" if PRODUCTION else "contact@astlora.com").strip()
-SMTP_SENDER = setting("SYNTWIN_SMTP_FROM", SMTP_USERNAME).strip()
-SMTP_SENDER_NAME = setting("SYNTWIN_SMTP_FROM_NAME", "SynTwin")
+SMTP_SENDER = setting("SYNTWIN_SMTP_FROM").strip() or SMTP_USERNAME
+SMTP_SENDER_NAME = setting("SYNTWIN_SMTP_FROM_NAME").strip() or "SynTwin"
 SMTP_PASSWORD = setting("SYNTWIN_SMTP_PASSWORD")
 EMAIL_DELIVERY_CONFIGURED = (
     all((SMTP_HOST, SMTP_USERNAME, SMTP_SENDER, SMTP_PASSWORD))

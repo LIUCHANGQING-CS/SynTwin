@@ -20,6 +20,7 @@ jobs:
       SYNTWIN_TURNSTILE_SECRET: fixture
       SYNTWIN_TURNSTILE_HOSTNAME: example.test
       SYNTWIN_SMTP_USERNAME: ci@example.test
+      SYNTWIN_SMTP_FROM: ""
       SYNTWIN_SMTP_PASSWORD: fixture
       SYNTWIN_PUBLISHED_PORT: "4175"
     steps:
