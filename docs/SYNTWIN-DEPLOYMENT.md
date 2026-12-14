@@ -22,7 +22,7 @@ The override publishes container port **4175** only on the host loopback. Set `S
 
 ## Registration email with Gmail
 
-Set `SYNTWIN_SMTP_HOST=smtp.gmail.com`, `SYNTWIN_SMTP_PORT=465`, and `SYNTWIN_SMTP_SECURITY=ssl`. Use your complete Gmail or Google Workspace address for `SYNTWIN_SMTP_USERNAME`, and put its [Google App Password](https://support.google.com/accounts/answer/185833) in `SYNTWIN_SMTP_PASSWORD`. App Passwords require 2-Step Verification and may be disabled by a Workspace policy. For port 587, set `SYNTWIN_SMTP_SECURITY=starttls`.
+The production Gmail defaults are `SYNTWIN_SMTP_HOST=smtp.gmail.com`, `SYNTWIN_SMTP_PORT=587`, and `SYNTWIN_SMTP_SECURITY=starttls`. Use your complete Gmail or Google Workspace address for `SYNTWIN_SMTP_USERNAME`, and put its [Google App Password](https://support.google.com/accounts/answer/185833) in `SYNTWIN_SMTP_PASSWORD`. App Passwords require 2-Step Verification and may be disabled by a Workspace policy. If you use implicit TLS, set port `465` together with `SYNTWIN_SMTP_SECURITY=ssl`. Save changes and redeploy so the running container picks them up.
 
 Leave `SYNTWIN_SMTP_FROM` empty to send from the login address, or set it to a sender alias already configured in Gmail. `SYNTWIN_SMTP_FROM_NAME` defaults to `SynTwin`. Google OAuth sign-in and SMTP email delivery use separate credentials.
 

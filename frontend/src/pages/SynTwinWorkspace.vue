@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SynTwinAdminAccounts from '../components/SynTwinAdminAccounts.vue'
 import SynTwinProfile from './SynTwinProfile.vue'
 import SynTwinScheduleCalendar from '../components/SynTwinScheduleCalendar.vue'
 import SynTwinSpatialMap from '../components/SynTwinSpatialMap.vue'
@@ -7,11 +8,11 @@ import { syntwinAccount, syntwinApi } from '../services/syntwinAuth'
 import SynTwinBrand from '../components/SynTwinBrand.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ArrowRight, CalendarDays, CalendarCheck, CalendarX, Ban, CheckCheck, ClipboardList, LayoutDashboard, LifeBuoy, UserRound, PanelLeftClose, PanelLeftOpen, Check, X, Armchair, Building2, Map as MapIcon, Bell, Settings, MessageSquare, CalendarRange, Plus, SlidersHorizontal, Maximize2, Clock3, Sun, Moon, Monitor } from 'lucide-vue-next'
+import { ArrowRight, CalendarDays, CalendarCheck, CalendarX, Ban, CheckCheck, ClipboardList, LayoutDashboard, LifeBuoy, UserRound, PanelLeftClose, PanelLeftOpen, Check, X, Armchair, Building2, Map as MapIcon, Bell, Settings, MessageSquare, CalendarRange, Plus, SlidersHorizontal, Maximize2, Clock3, Sun, Moon, Monitor, UsersRound, ArrowLeft } from 'lucide-vue-next'
 
 type Mode = 'room' | 'seat'
 type Status = 'Pending' | 'Approved' | 'Declined' | 'Cancelled'
-type Reservation = { id: string; room: string; date: string; time: string; seat: number | null; status: Status; revision: number; canManage: boolean; roomName: string; building: string; created_at: string; reviewed_at: string | null; reviewed_status?: Status; cancelled_at?: string | null; original_date?: string | null; original_time?: string | null; requester?: string }
+type Reservation = { id: string; room: string; date: string; time: string; seat: number | null; status: Status; revision: number; canManage: boolean; canDecide?: boolean; roomName: string; building: string; created_at: string; reviewed_at: string | null; reviewed_status?: Status; cancelled_at?: string | null; original_date?: string | null; original_time?: string | null; requester?: string }
 type Room = { id: string; name: string; building: string; seats: number; floor?: string; facilities?: string[] }
 type Slot = { room: string; time: string; blocked: boolean; shared: boolean; occupied: number[]; demoReserved?: number[]; reason?: string | null }
 type FacilityNotice = { id: string; title: string; message: string }
@@ -34,6 +35,7 @@ const room = computed(() => rooms.value.find(item => item.id === roomId.value))
 const roomSeats = computed(() => Array.from({ length: room.value?.seats ?? 0 }, (_, index) => index + 1))
 const route = useRoute()
 const showReview = computed(() => Boolean(route.meta.reviewDemo))
+const showAdminAccounts = computed(() => showReview.value && route.hash === '#accounts')
 const availabilityInterrupted = ref(false)
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const mode = ref<Mode>('room')
@@ -199,7 +201,7 @@ const filteredBookings = computed(() => {
   const query = bookingSearch.value.trim().toLowerCase()
   return reservations.value.filter(item =>
     (!bookingStatus.value || bookingStatus.value === item.status) &&
-    (!query || [item.roomName, item.building, item.id, item.date, bookingType(item)].join(' ').toLowerCase().includes(query)))
+    (!query || [item.roomName, item.building, item.id, item.date, bookingType(item), item.requester].join(' ').toLowerCase().includes(query)))
     .sort((a, b) => {
       const order = (a.date + a.time).localeCompare(b.date + b.time) || a.id.localeCompare(b.id)
       return bookingSort.value === 'newest' ? -order : order
@@ -620,7 +622,7 @@ async function signOut() {
 <template>
 <div class="syntwin" :class="{ 'compact-footer': sidebarCollapsed }" :data-appearance="darkWorkspace ? 'dark' : 'light'">
   <header class="site-header"><div class="wrap navigation">
-    <div class="brand"><SynTwinBrand /><span class="workspace-label">{{ showReview ? 'Staff review' : 'Student workspace' }}</span></div>
+    <div class="brand"><SynTwinBrand /><span class="workspace-label">{{ showReview ? 'Administration' : 'Student workspace' }}</span></div>
     <div class="workspace-actions">
       <button class="review-toggle workspace-theme-toggle" type="button" :aria-label="darkWorkspace ? 'Switch to light mode' : 'Switch to dark mode'"
         :title="darkWorkspace ? 'Switch to light mode' : 'Switch to dark mode'" @click="toggleWorkspaceAppearance">
@@ -643,10 +645,25 @@ async function signOut() {
             </RouterLink>
           </div>
         </template>
-        <RouterLink v-else to="/syntwin/workspace">{{ 'Student workspace' }}</RouterLink>
+        <div v-else class="workspace-group">
+          <p v-if="!sidebarCollapsed">Administration</p>
+          <RouterLink to="/admin2223" aria-label="Booking review" title="Booking review" :aria-current="!showAdminAccounts ? 'page' : undefined">
+            <ClipboardList :size="20" aria-hidden="true" /><span v-if="!sidebarCollapsed">Booking review</span>
+          </RouterLink>
+          <RouterLink to="/admin2223#accounts" aria-label="Accounts" title="Accounts" :aria-current="showAdminAccounts ? 'page' : undefined">
+            <UsersRound :size="20" aria-hidden="true" /><span v-if="!sidebarCollapsed">Accounts</span>
+          </RouterLink>
+          <RouterLink to="/syntwin/workspace" aria-label="Student workspace" title="Student workspace">
+            <ArrowLeft :size="20" aria-hidden="true" /><span v-if="!sidebarCollapsed">Student workspace</span>
+          </RouterLink>
+        </div>
       </nav>
     </aside>
     <main>
+      <header v-if="showReview" class="admin-workspace-heading">
+        <div><p>SynTwin Administration</p><h1>Management console</h1></div>
+      </header>
+      <SynTwinAdminAccounts v-if="showAdminAccounts" :dark="darkWorkspace" />
       <section v-if="!showReview" v-show="currentPanel === 'overview'" id="overview" class="workspace-overview overview-v2" aria-labelledby="overview-heading">
         <header class="overview-header">
           <div>
@@ -1050,15 +1067,14 @@ async function signOut() {
           </form>
         </template>
       </section>
-      <section v-show="showReview || currentPanel === 'requests'" id="requests" class="bookings-page" aria-labelledby="requests-heading">
+      <section v-show="(showReview && !showAdminAccounts) || (!showReview && currentPanel === 'requests')" id="requests" class="bookings-page" aria-labelledby="requests-heading">
         <header class="new-booking-header">
-          <div><h1 id="requests-heading">{{ showReview ? 'Staff review queue' : 'My bookings' }}</h1>
+          <div><component :is="showReview ? 'h2' : 'h1'" id="requests-heading">{{ showReview ? 'Booking review' : 'My bookings' }}</component>
             <p>{{ (showReview ? 'Review classroom and seat requests.' : 'Manage your reservations and track approval status.') }}</p></div>
-          <RouterLink v-if="showReview" class="review-toggle" to="/syntwin/workspace#requests">{{ 'My bookings' }}</RouterLink>
-          <RouterLink v-else class="primary" :to="{ hash: '#booking' }" @click="receipt = null"><Plus :size="17" aria-hidden="true" /> {{ 'New booking' }}</RouterLink>
+          <RouterLink v-if="!showReview" class="primary" :to="{ hash: '#booking' }" @click="receipt = null"><Plus :size="17" aria-hidden="true" /> {{ 'New booking' }}</RouterLink>
         </header>
         <p v-if="showReview && message" class="feedback" role="status">{{ message }}</p>
-        <div v-if="!showReview" class="booking-status-filters" role="group" :aria-label="'Filter by status'">
+        <div class="booking-status-filters" role="group" :aria-label="'Filter by status'">
           <button v-for="status in bookingStatuses" :key="status" type="button" :aria-pressed="bookingStatus === status" @click="bookingStatus = bookingStatus === status ? '' : status">
             <span class="status" :data-status="status"><component :is="statusIcons[status]" :size="15" aria-hidden="true" /> {{ (status) }}</span>
             <strong>{{ requestsLoaded && !requestsError ? bookingCounts[status] : '—' }}</strong>
@@ -1066,22 +1082,22 @@ async function signOut() {
         </div>
         <section class="module-panel bookings-history" :aria-busy="!requestsLoaded && !requestsError">
           <div class="overview-panel-heading"><h2>{{ (showReview ? 'Requests' : 'Booking history') }}</h2></div>
-          <div v-if="!showReview" class="module-fields bookings-filters">
-            <label>{{ 'Search bookings' }} <input v-model="bookingSearch" type="search" :placeholder="'Classroom, date or reference'" /></label>
+          <div class="module-fields bookings-filters">
+            <label>{{ 'Search bookings' }} <input v-model="bookingSearch" type="search" :placeholder="showReview ? 'Classroom, requester or reference' : 'Classroom, date or reference'" /></label>
             <label>{{ 'Status' }} <select v-model="bookingStatus"><option value="">{{ 'All statuses' }}</option><option v-for="status in bookingStatuses" :key="status" :value="status">{{ (status) }}</option></select></label>
             <label>{{ 'Sort by date' }} <select v-model="bookingSort"><option value="newest">{{ 'Newest first' }}</option><option value="oldest">{{ 'Oldest first' }}</option></select></label>
           </div>
           <div v-if="requestsError" class="outage" role="alert">{{ requestsError }} <button type="button" class="review-toggle" @click="refreshRequests">{{ 'Retry' }}</button></div>
           <p v-else-if="!requestsLoaded" role="status">{{ 'Loading bookings…' }}</p>
           <p v-else-if="!reservations.length" class="overview-empty">{{ (showReview ? 'No requests to review' : 'No booking requests yet') }}</p>
-          <div v-else-if="!showReview && !filteredBookings.length" class="overview-empty" role="status">{{ 'No bookings match these filters.' }}
+          <div v-else-if="!filteredBookings.length" class="overview-empty" role="status">{{ 'No bookings match these filters.' }}
             <button class="review-toggle" @click="bookingSearch = ''; bookingStatus = ''">{{ 'Reset filters' }}</button>
           </div>
           <template v-else>
             <div class="bookings-table overview-table" tabindex="0" :aria-label="'Booking history'">
               <table>
                 <thead><tr><th scope="col">{{ 'Classroom' }}</th><th scope="col">{{ 'Date and time' }} (MYT)</th><th scope="col">{{ 'Status' }}</th><th scope="col">{{ 'Actions' }}</th></tr></thead>
-                <tbody><tr v-for="item in (showReview ? reservations : filteredBookings)" :key="item.id">
+                <tbody><tr v-for="item in filteredBookings" :key="item.id">
                   <th scope="row">{{ item.roomName }}<small>{{ item.building }} · {{ bookingType(item) }}<template v-if="showReview && item.requester"> · {{ item.requester }}</template></small></th>
                   <td>{{ bookingDate(item.date) }}<small>{{ timeRange(item.time) }} MYT</small></td>
                   <td><span class="status" :data-status="item.status">{{ (item.status) }}</span></td>
@@ -1090,14 +1106,14 @@ async function signOut() {
               </table>
             </div>
             <ul class="bookings-mobile">
-              <li v-for="item in (showReview ? reservations : filteredBookings)" :key="item.id">
+              <li v-for="item in filteredBookings" :key="item.id">
                 <div class="overview-panel-heading"><strong>{{ item.roomName }}</strong><span class="status" :data-status="item.status">{{ (item.status) }}</span></div>
                 <small>{{ item.building }} · {{ bookingType(item) }}<template v-if="showReview && item.requester"> · {{ item.requester }}</template></small>
                 <p>{{ bookingDate(item.date) }} · {{ timeRange(item.time) }} MYT</p>
                 <button class="review-toggle" type="button" :disabled="pending" @click="toggleDetails(item)">{{ 'View details' }}</button>
               </li>
             </ul>
-            <p class="bookings-count" role="status">{{ showReview ? reservations.length : filteredBookings.length }} / {{ reservations.length }} {{ 'Bookings' }}</p>
+            <p class="bookings-count" role="status">{{ filteredBookings.length }} / {{ reservations.length }} {{ 'Bookings' }}</p>
           </template>
         </section>
       </section>
@@ -1142,7 +1158,8 @@ async function signOut() {
             <button type="button" class="review-toggle" :class="{ 'cancel-action': action === 'cancel' }" :disabled="pending || (action === 'move' && (!moveTime || moveLoading))" @click="changeBooking(activeRequest)">{{ (pending ? 'Saving…' : action === 'cancel' ? 'Confirm cancellation' : 'Confirm new time') }}</button>
           </div>
           <p v-if="actionMessage" class="feedback drawer-feedback" role="status">{{ (actionMessage) }}</p>
-          <div v-if="showReview && activeRequest.status === 'Pending'" class="detail-actions review-actions">
+          <p v-if="showReview && activeRequest.status === 'Pending' && !activeRequest.canDecide">Your own requests require review by another administrator.</p>
+          <div v-if="showReview && activeRequest.canDecide" class="detail-actions review-actions">
             <button type="button" :disabled="pending" @click="review(activeRequest, 'Approved'); bookingDrawer?.close()">{{ 'Approve' }}</button>
             <button type="button" :disabled="pending" @click="review(activeRequest, 'Declined'); bookingDrawer?.close()">{{ 'Decline' }}</button>
           </div>
@@ -1170,6 +1187,11 @@ async function signOut() {
 </div>
 </template>
 <style scoped>
+.admin-workspace-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.admin-workspace-heading h1{margin:0;font-size:clamp(1.5rem,3vw,2rem);font-weight:700;line-height:1.25}
+.admin-workspace-heading p{margin:0 0 4px;color:var(--muted);font-size:.875rem;font-weight:600}
+.new-booking-header h2{font-size:1.5rem;font-weight:700;margin:0;line-height:1.25}
+
 .syntwin{background:#f6f8fb;color:#101c2b;font:16px/1.55 system-ui,sans-serif;min-height:100vh;--blue:#174ab9;--line:#dce3ed;--muted:#47586f}
 .wrap{width:min(1152px,calc(100% - 48px));margin-inline:auto}
 .site-header{background:#fff;border-bottom:1px solid var(--line)}

@@ -23,7 +23,7 @@ from email.utils import formataddr
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -48,8 +48,13 @@ TURNSTILE_SITE_KEY = setting("SYNTWIN_TURNSTILE_SITE_KEY", "0x4AAAAAAFlWqY0jARf0
 TURNSTILE_SECRET = setting("SYNTWIN_TURNSTILE_SECRET", "")
 TURNSTILE_HOSTNAME = setting("SYNTWIN_TURNSTILE_HOSTNAME", "127.0.0.1").strip().lower()
 SMTP_HOST = setting("SYNTWIN_SMTP_HOST", "smtp.gmail.com" if PRODUCTION else "smtp.exmail.qq.com").strip()
-SMTP_SECURITY = setting("SYNTWIN_SMTP_SECURITY", "ssl").strip().lower()
-SMTP_PORT = int(setting("SYNTWIN_SMTP_PORT", "587" if SMTP_SECURITY == "starttls" else "465"))
+smtp_port_setting = setting("SYNTWIN_SMTP_PORT").strip()
+gmail_submission_default = PRODUCTION and SMTP_HOST.lower() == "smtp.gmail.com"
+smtp_security_default = "starttls" if (
+    smtp_port_setting == "587" or (not smtp_port_setting and gmail_submission_default)
+) else "ssl"
+SMTP_SECURITY = setting("SYNTWIN_SMTP_SECURITY").strip().lower() or smtp_security_default
+SMTP_PORT = int(smtp_port_setting or ("587" if SMTP_SECURITY == "starttls" else "465"))
 SMTP_USERNAME = setting("SYNTWIN_SMTP_USERNAME", "" if PRODUCTION else "contact@astlora.com").strip()
 SMTP_SENDER = setting("SYNTWIN_SMTP_FROM").strip() or SMTP_USERNAME
 SMTP_SENDER_NAME = setting("SYNTWIN_SMTP_FROM_NAME").strip() or "SynTwin"
@@ -117,6 +122,14 @@ def database():
             db.execute("CREATE INDEX IF NOT EXISTS booking_events_lookup ON booking_events(booking_id, id)")
             db.execute("""CREATE TABLE IF NOT EXISTS verified_admin_identity (
                 account INTEGER PRIMARY KEY REFERENCES accounts(id), email TEXT NOT NULL)""")
+            db.execute("""CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS account_moderation (
+                id INTEGER PRIMARY KEY, account INTEGER NOT NULL REFERENCES accounts(id),
+                actor INTEGER NOT NULL REFERENCES accounts(id), actor_email TEXT NOT NULL,
+                action TEXT NOT NULL CHECK(action IN ('Banned','Unbanned')),
+                reason TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+            db.execute("""CREATE INDEX IF NOT EXISTS account_moderation_latest
+                ON account_moderation(account, id DESC)""")
             yield db
     finally:
         db.close()
@@ -224,6 +237,10 @@ def password_hash(password, salt):
 
 
 def start_session(db, account, request, response):
+    moderation = db.execute("""SELECT action FROM account_moderation WHERE account = ?
+        ORDER BY id DESC LIMIT 1""", (account["id"],)).fetchone()
+    if moderation and moderation["action"] == "Banned":
+        raise HTTPException(403, "This account is suspended. Contact support to request a review.")
     token = secrets.token_urlsafe(32)
     db.execute("DELETE FROM sessions WHERE expires <= ? OR token = ?", (int(time.time()), digest((request.cookies.get(COOKIE) or request.cookies.get(LEGACY_COOKIE, "")))))
     db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (digest(token), account["id"], int(time.time()) + TTL))
@@ -273,6 +290,7 @@ def login(data: Credentials, request: Request, response: Response):
         matches = secrets.compare_digest(password_hash(data.password, bytes.fromhex(salt)), expected)
         if not account or not matches:
             raise HTTPException(401, "Incorrect email or password.")
+        db.execute("BEGIN IMMEDIATE")
         return start_session(db, account, request, response)
 
 
@@ -317,7 +335,9 @@ class ProfileForm(BaseModel):
 
 def current_account(db, request):
     account = db.execute("""SELECT accounts.id, accounts.email FROM accounts
-        JOIN sessions ON sessions.account = accounts.id WHERE sessions.token = ? AND sessions.expires > ?""",
+        JOIN sessions ON sessions.account = accounts.id WHERE sessions.token = ? AND sessions.expires > ?
+        AND COALESCE((SELECT action FROM account_moderation WHERE account = accounts.id
+            ORDER BY id DESC LIMIT 1), '') != 'Banned'""",
         (digest((request.cookies.get(COOKIE) or request.cookies.get(LEGACY_COOKIE, ""))), int(time.time()))).fetchone()
     if account is None:
         raise HTTPException(401, "Please sign in.")
@@ -415,7 +435,9 @@ def booking_record(db, booking_id):
 
 def booking_details(row, account):
     details = dict(row)
-    details["canManage"] = (details.pop("account") == account["id"]
+    owner = details.pop("account") == account["id"]
+    details["canDecide"] = not owner and account["ready"] and account["canReview"] and details["status"] == "Pending"
+    details["canManage"] = (owner
                             and details["status"] in ("Pending", "Approved")
                             and account["ready"] and booking_upcoming(details))
     room = next((item for item in ROOMS if item["id"] == details["room"]), None)
@@ -611,6 +633,87 @@ def decide_booking(booking_id: str, data: BookingDecision, request: Request):
         db.execute("""UPDATE bookings SET status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP
             WHERE id = ?""", (data.status, account["id"], booking_id))
         return booking_details(booking_record(db, booking_id), account)
+
+
+ACCOUNT_DIRECTORY = """
+    SELECT a.id, a.email, a.password IS NOT NULL AS password_login,
+           a.google_sub IS NOT NULL AS google_login, p.nickname,
+           m.action, COALESCE(m.id, 0) AS revision
+    FROM accounts a
+    LEFT JOIN student_profiles p ON p.account = a.id
+    LEFT JOIN account_moderation m ON m.id = (
+        SELECT id FROM account_moderation WHERE account = a.id ORDER BY id DESC LIMIT 1
+    )
+"""
+
+
+def admin_account_row(row):
+    return {"id": row["id"], "email": row["email"], "nickname": row["nickname"],
+            "passwordLogin": bool(row["password_login"]), "googleLogin": bool(row["google_login"]),
+            "protected": row["email"].lower() in ADMIN_EMAILS, "banned": row["action"] == "Banned",
+            "revision": row["revision"]}
+
+
+def admin_account_detail(db, account_id):
+    target = db.execute(ACCOUNT_DIRECTORY + " WHERE a.id = ?", (account_id,)).fetchone()
+    if target is None:
+        raise HTTPException(404, "Account not found.")
+    events = db.execute("""SELECT id, action, actor_email AS actorEmail, reason,
+        strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS createdAt
+        FROM account_moderation WHERE account = ? ORDER BY id DESC LIMIT 25""", (account_id,))
+    return {**admin_account_row(target), "events": [dict(event) for event in events]}
+
+
+@app.get("/syntwin-api/admin/accounts")
+def admin_accounts(request: Request, search: str = Query("", max_length=120),
+                   status: Literal["all", "active", "banned"] = "all",
+                   page: int = Query(1, ge=1, le=1_000_000)):
+    size = 25
+    criteria = """ WHERE (? = '' OR instr(lower(a.email), ?) OR instr(lower(COALESCE(p.nickname, '')), ?))
+        AND (? = 'all' OR (? = 'banned') = (COALESCE(m.action, '') = 'Banned'))"""
+    term = search.strip().lower()
+    args = (term, term, term, status, status)
+    with database() as db:
+        db.execute("BEGIN")
+        booking_account(db, request, reviewer=True)
+        matching = ACCOUNT_DIRECTORY + criteria
+        total = db.execute("SELECT count(*) FROM (" + matching + ")", args).fetchone()[0]
+        rows = db.execute(matching + " ORDER BY a.id DESC LIMIT ? OFFSET ?", (*args, size, (page - 1) * size))
+        return {"items": [admin_account_row(row) for row in rows], "total": total, "pageSize": size}
+
+
+@app.get("/syntwin-api/admin/accounts/{account_id}")
+def get_admin_account(account_id: int, request: Request):
+    with database() as db:
+        db.execute("BEGIN")
+        booking_account(db, request, reviewer=True)
+        return admin_account_detail(db, account_id)
+
+
+class AccountModeration(BaseModel):
+    banned: bool
+    revision: int = Field(ge=0)
+    reason: str = Field(max_length=500)
+
+
+@app.post("/syntwin-api/admin/accounts/{account_id}/moderation")
+def moderate_account(account_id: int, data: AccountModeration, request: Request):
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        actor = booking_account(db, request, reviewer=True)
+        target = admin_account_detail(db, account_id)
+        if account_id == actor["id"] or target["protected"]:
+            raise HTTPException(403, "Administrator accounts are protected.")
+        if data.revision != target["revision"] or data.banned == target["banned"]:
+            raise HTTPException(409, "This account changed. Reopen its details and try again.")
+        reason = data.reason.strip()
+        if not reason:
+            raise HTTPException(422, "Enter a reason for this action.")
+        db.execute("INSERT INTO account_moderation(account,actor,actor_email,action,reason) VALUES (?,?,?,?,?)",
+                   (account_id, actor["id"], actor["email"], "Banned" if data.banned else "Unbanned", reason))
+        if data.banned:
+            db.execute("DELETE FROM sessions WHERE account = ?", (account_id,))
+        return admin_account_detail(db, account_id)
 
 
 @app.post("/syntwin-api/logout")
