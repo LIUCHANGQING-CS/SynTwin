@@ -120,6 +120,10 @@ def database():
                 previous_date TEXT NOT NULL, previous_time TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
             db.execute("CREATE INDEX IF NOT EXISTS booking_events_lookup ON booking_events(booking_id, id)")
+            db.execute("""CREATE TABLE IF NOT EXISTS booking_previous_reviews (
+                event_id INTEGER PRIMARY KEY REFERENCES booking_events(id),
+                status TEXT NOT NULL CHECK(status IN ('Approved','Declined')),
+                reviewed_at TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS verified_admin_identity (
                 account INTEGER PRIMARY KEY REFERENCES accounts(id), email TEXT NOT NULL)""")
             db.execute("""CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account)""")
@@ -147,6 +151,8 @@ def verify_turnstile(token):
         with urlopen("https://challenges.cloudflare.com/turnstile/v0/siteverify", payload, timeout=5) as result:
             verdict = json.load(result)
     except (OSError, ValueError):
+        raise HTTPException(503, "Security verification is unavailable. Try again shortly.")
+    if not isinstance(verdict, dict):
         raise HTTPException(503, "Security verification is unavailable. Try again shortly.")
     if (verdict.get("success") is not True or verdict.get("action") != "syntwin_auth"
             or verdict.get("hostname") != TURNSTILE_HOSTNAME):
@@ -300,24 +306,28 @@ def google_login(data: GoogleCredential, request: Request, response: Response):
     if not GOOGLE_CLIENT_ID:
         raise HTTPException(503, "Google sign-in is not configured.")
     try:
+        from google.auth.exceptions import GoogleAuthError, TransportError
         from google.auth.transport.requests import Request as GoogleRequest
         from google.oauth2.id_token import verify_oauth2_token
     except ImportError:
         raise HTTPException(503, "Google sign-in dependencies are missing.")
     try:
         claims = verify_oauth2_token(data.credential, GoogleRequest(), GOOGLE_CLIENT_ID)
-    except ValueError:
-        raise HTTPException(401, "Google could not verify this sign-in.")
-    if not claims.get("email_verified") or not claims.get("email") or not claims.get("sub"):
+    except TransportError:
+        raise HTTPException(503, "Google sign-in is unavailable. Try again shortly.") from None
+    except (ValueError, GoogleAuthError):
+        raise HTTPException(401, "Google could not verify this sign-in.") from None
+    email, subject = claims.get("email"), claims.get("sub")
+    if claims.get("email_verified") is not True or not isinstance(email, str) or not email or not isinstance(subject, str) or not subject:
         raise HTTPException(401, "A verified Google email is required.")
     with database() as db:
         db.execute("""INSERT INTO accounts(email,google_sub) VALUES (?,?)
             ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email""",
-            (claims["email"], claims["sub"]))
-        account = db.execute("SELECT * FROM accounts WHERE google_sub = ?", (claims["sub"],)).fetchone()
-        if claims["email"].lower().endswith("@gmail.com") or claims.get("hd"):
+            (email, subject))
+        account = db.execute("SELECT * FROM accounts WHERE google_sub = ?", (subject,)).fetchone()
+        if email.lower().endswith("@gmail.com") or claims.get("hd"):
             db.execute("INSERT OR REPLACE INTO verified_admin_identity VALUES (?, ?)",
-                       (account["id"], claims["email"].lower()))
+                       (account["id"], email.lower()))
         return start_session(db, account, request, response)
 
 
@@ -567,16 +577,25 @@ def get_booking(booking_id: str, request: Request):
             raise HTTPException(404, "Booking request not found.")
         details = booking_details(booking, account)
         activity = [{"type": "Submitted", "at": booking["created_at"]}]
+        review = None
         if booking["reviewed_at"]:
             decision = db.execute("SELECT status FROM bookings WHERE id = ?", (booking_id,)).fetchone()
-            activity.append({"type": decision["status"], "at": booking["reviewed_at"]})
-        activity.extend(
-            {"type": event["action"], "at": event["created_at"],
-             "previousDate": event["previous_date"], "previousTime": event["previous_time"]}
-            for event in db.execute("""SELECT action, created_at, previous_date, previous_time
-                FROM booking_events WHERE booking_id = ? ORDER BY id""", (booking_id,))
-        )
-        details["activity"] = sorted(activity, key=lambda event: event["at"])
+            review = {"type": decision["status"], "at": booking["reviewed_at"]}
+        for event in db.execute("""SELECT events.action, events.created_at, events.previous_date,
+                events.previous_time, previous.status AS previous_status, previous.reviewed_at
+            FROM booking_events AS events
+            LEFT JOIN booking_previous_reviews AS previous ON previous.event_id = events.id
+            WHERE events.booking_id = ? ORDER BY events.id""", (booking_id,)):
+            if event["previous_status"]:
+                activity.append({"type": event["previous_status"], "at": event["reviewed_at"]})
+            if event["action"] == "Cancelled" and review:
+                activity.append(review)
+                review = None
+            activity.append({"type": event["action"], "at": event["created_at"],
+                             "previousDate": event["previous_date"], "previousTime": event["previous_time"]})
+        if review:
+            activity.append(review)
+        details["activity"] = activity
         return details
 
 
@@ -611,10 +630,13 @@ def reschedule_booking(booking_id: str, data: BookingMove, request: Request):
         if (data.date.isoformat(), data.time) == (booking["date"], booking["time"]):
             raise HTTPException(422, "Choose a different date or time.")
         check_booking_slot(db, booking["room"], data.date, data.time, booking["seat"])
+        event = db.execute("INSERT INTO booking_events(booking_id,action,previous_date,previous_time) VALUES (?,'Rescheduled',?,?)",
+                           (booking_id, booking["date"], booking["time"]))
+        if booking["status"] == "Approved" and booking["reviewed_at"]:
+            db.execute("INSERT INTO booking_previous_reviews VALUES (?, ?, ?)",
+                       (event.lastrowid, booking["status"], booking["reviewed_at"]))
         db.execute("""UPDATE bookings SET date=?, time=?, status='Pending', reviewed_by=NULL, reviewed_at=NULL
             WHERE id=?""", (data.date.isoformat(), data.time, booking_id))
-        db.execute("INSERT INTO booking_events(booking_id,action,previous_date,previous_time) VALUES (?,'Rescheduled',?,?)",
-                   (booking_id, booking["date"], booking["time"]))
         return booking_details(booking_record(db, booking_id), account)
 
 

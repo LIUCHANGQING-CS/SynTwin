@@ -18,8 +18,13 @@ export async function syntwinApi<T>(path: string, body?: object): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   } : { cache: 'no-store' })
-  const data = await response.json()
-  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Please check your details and try again.')
+  const data = await response.json().catch(() => null)
+  if (!response.ok || data === null) {
+    const fallback = response.status >= 500 || data === null
+      ? 'SynTwin is temporarily unavailable. Please try again.'
+      : 'Please check your details and try again.'
+    throw new Error(typeof data?.detail === 'string' ? data.detail : fallback)
+  }
   return data as T
 }
 

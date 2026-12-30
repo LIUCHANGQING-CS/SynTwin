@@ -3,6 +3,7 @@ import SynTwinAdminAccounts from '../components/SynTwinAdminAccounts.vue'
 import SynTwinProfile from './SynTwinProfile.vue'
 import SynTwinScheduleCalendar from '../components/SynTwinScheduleCalendar.vue'
 import SynTwinSpatialMap from '../components/SynTwinSpatialMap.vue'
+import SynTwinSchedulePlayback from '../components/SynTwinSchedulePlayback.vue'
 import SynTwinSeatMap from '../components/SynTwinSeatMap.vue'
 import { syntwinAccount, syntwinApi } from '../services/syntwinAuth'
 import SynTwinBrand from '../components/SynTwinBrand.vue'
@@ -69,6 +70,7 @@ const requestsLoaded = ref(false)
 const loading = ref(false)
 const pending = ref(false)
 const lastLoadedDay = ref('')
+const availabilityUpdated = ref<Date>()
 const requestsError = ref('')
 const dateValid = computed(() => Boolean(date.value && date.value >= today))
 let availabilityRequest = 0
@@ -133,6 +135,7 @@ function roomAvailability(candidate: Room) {
 }
 
 function chooseTime(slot: string) {
+  if (time.value === slot) return
   time.value = slot
   seat.value = null
   bookingError.value = ''
@@ -152,6 +155,7 @@ async function refreshAvailability() {
     announcements.value = result.announcements ?? []
     if (!result.rooms.some(item => item.id === roomId.value)) roomId.value = result.rooms[0]?.id ?? ''
     lastLoadedDay.value = day
+    availabilityUpdated.value = new Date()
     availabilityInterrupted.value = false
   } catch {
     if (sequence === availabilityRequest) availabilityInterrupted.value = true
@@ -166,9 +170,20 @@ async function refreshRequests() {
   try {
     const result = await syntwinApi<Reservation[]>('bookings' + (reviewMode ? '?review=true' : ''))
     if (sequence !== listRequest || reviewMode !== showReview.value) return
+    const previous = activeRequest.value
     reservations.value = result
+    if (receipt.value) receipt.value = result.find(item => item.id === receipt.value?.id) ?? receipt.value
     requestsLoaded.value = true
     requestsError.value = ''
+    const current = activeRequest.value
+    if (!pending.value && previous && current &&
+        (previous.revision !== current.revision || previous.status !== current.status)) {
+      if (previous.revision !== current.revision && action.value) {
+        action.value = ''
+        actionMessage.value = 'This booking changed in another session. Review the updated details before continuing.'
+      }
+      void loadDetails(current.id)
+    }
   } catch {
     if (sequence === listRequest) requestsError.value = 'Requests could not be refreshed. Try again.'
   }
@@ -241,7 +256,8 @@ function closeBookingDrawer() {
   bookingDetails.value = null
   action.value = ''
   actionMessage.value = ''
-  drawerTrigger?.focus()
+  if (drawerTrigger?.isConnected) drawerTrigger.focus()
+  else if (currentPanel.value === 'notifications') unreadFilterButton.value?.focus()
   drawerTrigger = null
 }
 const openRequest = ref('')
@@ -382,7 +398,12 @@ const groups = [
     { id: 'feedback', label: 'Feedback', icon: MessageSquare },
   ] },
 ]
-const currentPanel = computed(() => route.hash.slice(1) || 'overview')
+const currentPanel = computed(() => {
+  const panel = route.hash.slice(1)
+  return groups.some(group => group.items.some(item => item.id === panel && !('path' in item)))
+    ? panel
+    : 'overview'
+})
 watch(() => route.hash, hash => {
   if (!showReview.value && hash === '#classrooms') void router.replace({ hash: '#digital-twin' })
   if (!showReview.value && hash === '#find-room') void router.replace({ hash: '#overview' })
@@ -461,6 +482,8 @@ async function newFromSchedule() {
   await router.push({ hash: '#booking' })
 }
 const noticeFilter = ref<'all' | 'unread'>('all')
+const allNoticesButton = ref<HTMLButtonElement>()
+const unreadFilterButton = ref<HTMLButtonElement>()
 const noticeTypes = {
   Pending: { title: 'Booking request submitted', description: 'Your request was submitted for approval.', icon: Clock3 },
   Approved: { title: 'Booking approved', description: 'Your booking request has been approved.', icon: CalendarCheck },
@@ -495,6 +518,15 @@ const visibleNotices = computed(() => noticeFilter.value === 'unread' ? unreadNo
 function markNoticesRead(items: BookingNotice[]) {
   preferences.value.seen = [...new Set([...preferences.value.seen, ...items.map(item => item.key)])]
 }
+async function markFromNotificationList(items: BookingNotice[]) {
+  const trigger = document.activeElement
+  markNoticesRead(items)
+  await nextTick()
+  if (trigger instanceof HTMLButtonElement && (!trigger.isConnected || trigger.disabled) &&
+    (document.activeElement === trigger || document.activeElement === document.body)) {
+    (noticeFilter.value === 'unread' ? unreadFilterButton.value : allNoticesButton.value)?.focus()
+  }
+}
 async function openNotice(item: BookingNotice) {
   if (pending.value) return
   await toggleDetails(item.booking)
@@ -514,6 +546,7 @@ const twinFloor = ref('')
 const twinMode = ref<'map' | 'room'>('map')
 const twinSeat = ref<number | null>(null)
 const twinMessage = ref('')
+const twinPlayback = ref<InstanceType<typeof SynTwinSchedulePlayback>>()
 const explorerBuilding = computed(() => twinBuilding.value || room.value?.building || buildings.value[0] || '')
 const explorerFloors = computed(() => [...new Set(rooms.value
   .filter(item => item.building === explorerBuilding.value)
@@ -527,15 +560,86 @@ function twinBookable(slot: Slot | undefined, candidate: Room) {
 }
 
 const explorerRegions = computed(() => explorerRooms.value.map(item => {
+  if (!overviewReady.value) return { id: item.id, name: item.name, seats: item.seats, bookable: false, status: 'Availability unknown' }
   const slot = slots.value.find(slot => slot.room === item.id && slot.time === twinTime.value)
   const bookable = twinBookable(slot, item)
-  return { id: item.id, name: item.name, seats: item.seats, bookable, status: bookable ? 'Bookable' : unavailableLabel(slot) }
+  return {
+    id: item.id, name: item.name, seats: item.seats, bookable,
+    status: bookable ? (slot?.shared ? 'Shared seats' : 'Whole room') : roomSlotStatus(slot, item),
+    freeSeats: slot?.shared && !slot.blocked ? Math.max(0, item.seats - slot.occupied.length) : undefined,
+    occupied: slot?.shared ? slot.occupied : [],
+    demoReserved: slot?.shared ? slot.demoReserved : [],
+  }
 }))
+function roomSlotStatus(slot: Slot | undefined, candidate: Room) {
+  if (slot && !slot.blocked && slot.shared) {
+    const remaining = Math.max(0, candidate.seats - slot.occupied.length)
+    return remaining === 0 ? 'No seats left' : remaining + (remaining === 1 ? ' seat available' : ' seats available')
+  }
+  if (slot && twinBookable(slot, candidate)) return 'Whole room available'
+  return unavailableLabel(slot)
+}
+
+const twinSchedule = computed(() => {
+  const lookup = new Map(slots.value.map(slot => [slot.room + '/' + slot.time, slot]))
+  return explorerRooms.value.map(classroom => ({
+    classroom,
+    sessions: times.value.map(time => {
+      const slot = lookup.get(classroom.id + '/' + time)
+      return { time, open: twinBookable(slot, classroom), label: roomSlotStatus(slot, classroom) }
+    }),
+  }))
+})
+
+const playbackSessions = computed(() => times.value.map((time, index) => ({
+  time, label: timeRange(time), bookable: twinSchedule.value.filter(row => row.sessions[index]?.open).length,
+})))
+
+const twinAlternatives = computed(() => {
+  const current = explorerRoom.value?.id
+  const time = twinTime.value
+  return twinSchedule.value.flatMap(({ classroom, sessions }) =>
+    sessions.filter(session => session.open && !(classroom.id === current && session.time === time))
+      .map(session => ({ ...session, classroom })),
+  ).sort((left, right) =>
+    Number(right.time === time) - Number(left.time === time) ||
+    Number(right.classroom.id === current) - Number(left.classroom.id === current) ||
+    left.time.localeCompare(right.time),
+  ).slice(0, 3)
+})
+
+function chooseTwinSession(id: string, time: string) {
+  twinPlayback.value?.stop()
+  roomId.value = id
+  twinTime.value = time
+}
+
+function selectTwinSeat(number: number) {
+  twinPlayback.value?.stop()
+  twinSeat.value = number
+  twinMessage.value = ''
+}
+
+const scheduleTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit',
+})
+const updatedLabel = computed(() => availabilityUpdated.value ? scheduleTimeFormat.format(availabilityUpdated.value) : '')
 const dailyTwinSlots = computed(() => times.value.map(value => ({
   time: value,
   slot: slots.value.find(item => item.room === explorerRoom.value?.id && item.time === value),
 })))
 const twinSlot = computed(() => dailyTwinSlots.value.find(item => item.time === twinTime.value)?.slot)
+const twinSeatMetrics = computed(() => {
+  const slot = twinSlot.value
+  const candidate = explorerRoom.value
+  if (!candidate || !slot?.shared || slot.blocked) return null
+  const held = new Set(slot.occupied)
+  const sample = (slot.demoReserved ?? []).filter(seat => held.has(seat)).length
+  return {
+    capacity: candidate.seats, available: Math.max(0, candidate.seats - held.size),
+    reserved: held.size - sample, sample,
+  }
+})
 const twinCanBook = computed(() => Boolean(overviewReady.value && explorerRoom.value && twinBookable(twinSlot.value, explorerRoom.value)))
 const twinSeatAvailable = computed(() => twinSeat.value !== null && twinCanBook.value &&
   Boolean(twinSlot.value?.shared && !twinSlot.value.occupied.includes(twinSeat.value)))
@@ -544,7 +648,7 @@ function changeTwinBuilding() {
   twinFloor.value = ''
   twinMode.value = 'map'
 }
-watch([date, twinTime, explorerRoom], () => {
+watch([date, twinTime, () => explorerRoom.value?.id], () => {
   twinSeat.value = null
   twinMessage.value = ''
 })
@@ -563,13 +667,20 @@ async function openBooking(id: string, type: Mode = 'room', slot = '', preferred
   roomId.value = id
   mode.value = type
   await router.push({ hash: '#booking' })
-  if (!slot || !slotAvailable(slot)) return
-  chooseTime(slot)
-  if (type === 'seat' && preferredSeat !== null && roomSeats.value.includes(preferredSeat) &&
-    !selectedStatus.value.occupied.has(preferredSeat)) seat.value = preferredSeat
+  if (slot && slotAvailable(slot)) {
+    chooseTime(slot)
+    seat.value = type === 'seat' && preferredSeat !== null && roomSeats.value.includes(preferredSeat) &&
+      !selectedStatus.value.occupied.has(preferredSeat) ? preferredSeat : null
+  } else {
+    time.value = ''
+    seat.value = null
+    if (slot) bookingError.value = 'This time is no longer available. Choose another time to continue.'
+  }
+  await focusBooking(bookingHeading)
 }
 
 async function continueFromTwin() {
+  twinPlayback.value?.stop()
   const candidate = explorerRoom.value
   const session = twinSlot.value
   if (!candidate || !session || !twinCanBook.value) return
@@ -721,17 +832,12 @@ async function signOut() {
               </label>
             </div>
             <template v-if="overviewReady && previewRoom">
-              <div class="twin-map preview-map">
-                <p class="map-caption">{{ 'Schematic classroom regions' }} · {{ buildings.join(' · ') }}</p>
-                <div class="twin-rooms">
-                  <button v-for="item in mapRooms" :key="item.id" :aria-pressed="previewRoom.id === item.id" @click="roomId = item.id">
-                    <strong>{{ item.name }}</strong>
-                    <span>{{ item.seats }} {{ 'seats' }}</span>
-                    <span class="room-status" :data-state="item.whole.length || item.shared.length ? 'Available' : 'Unavailable'">{{ (item.whole.length || item.shared.length ? 'Bookable' : 'No bookable slots') }}</span>
-                  </button>
-                </div>
-              </div>
-              <p class="preview-legend"><span class="room-status" data-state="Available">○ {{ 'Bookable' }}</span><span class="room-status" data-state="Unavailable">× {{ 'No bookable slots' }}</span></p>
+              <SynTwinSpatialMap v-if="currentPanel === 'overview'" compact :building="previewRoom.building"
+                :regions="mapRooms.map(item => ({
+                  id: item.id, name: item.name, seats: item.seats,
+                  bookable: !!(item.whole.length || item.shared.length),
+                  status: item.whole.length || item.shared.length ? 'Bookable' : 'No bookable slots',
+                }))" :selected="previewRoom.id" :context="date + ' · Daily availability'" @select="roomId = $event" />
               <div class="preview-room" aria-live="polite">
                 <strong>{{ previewRoom.name }}</strong> · {{ previewRoom.seats }} {{ 'seats' }}
                 <p v-if="previewRoom.whole.length">{{ 'Whole classroom' }} · {{ previewRoom.whole.map(slot => timeRange(slot.time)).join(', ') }} MYT</p>
@@ -771,7 +877,8 @@ async function signOut() {
       </section>
       <section v-if="!showReview && currentPanel === 'digital-twin'" id="digital-twin" class="digital-explorer" :aria-busy="loading">
         <header class="explorer-heading">
-          <div><h1>{{ 'Digital Twin' }}</h1><p>{{ 'Explore classrooms and book available spaces.' }}</p></div>
+          <div><p class="twin-location">Facilities / {{ explorerBuilding || 'Campus' }}</p><h1>3D Digital Twin</h1>
+            <p>Inspect classrooms and manage scheduled availability.</p></div>
           <span v-if="explorerBuilding" class="explorer-building"><Building2 :size="16" aria-hidden="true" /> {{ explorerBuilding }}</span>
         </header>
         <div class="explorer-toolbar">
@@ -785,32 +892,38 @@ async function signOut() {
           </label>
           <label>{{ 'Date' }} <input v-model="date" type="date" :min="today" /></label>
           <label>{{ 'Time' }} (MYT)
-            <select v-model="twinTime" :disabled="!overviewReady || !times.length">
+            <select v-model="twinTime" :disabled="!overviewReady || !times.length" @change="twinPlayback?.stop()">
               <option v-for="slot in times" :key="slot" :value="slot">{{ timeRange(slot) }}</option>
             </select>
           </label>
-          <button class="review-toggle" :disabled="loading || !dateValid" @click="refreshAvailability">{{ 'Refresh' }}</button>
+          <button class="review-toggle" type="button" :disabled="loading || !dateValid" @click="refreshAvailability">{{ loading ? 'Refreshing…' : 'Refresh' }}</button>
+          <p v-if="overviewReady && updatedLabel" class="availability-sync"><Clock3 :size="14" aria-hidden="true" /> Updated {{ updatedLabel }} MYT</p>
         </div>
         <p v-if="availabilityInterrupted" class="explorer-state" role="alert">{{ 'Classroom availability could not be refreshed. Use Refresh to try again.' }}</p>
         <p v-else-if="!dateValid" class="explorer-state" role="status">{{ 'Choose today or a future date.' }}</p>
         <p v-else-if="!overviewReady" class="explorer-state" role="status">{{ 'Loading availability…' }}</p>
         <p v-else-if="!explorerRoom" class="explorer-state" role="status">{{ 'No classrooms are available in this view.' }}</p>
-        <template v-else>
-          <dl class="explorer-counts">
+        <template v-if="explorerRoom">
+          <dl v-if="overviewReady" class="explorer-counts">
             <div><dt><Building2 :size="16" aria-hidden="true" /> {{ 'Total classrooms' }}</dt><dd>{{ explorerRegions.length }}</dd></div>
             <div><dt><Check :size="16" aria-hidden="true" /> {{ 'Bookable' }}</dt><dd>{{ explorerRegions.filter(item => item.bookable).length }}</dd></div>
             <div><dt><X :size="16" aria-hidden="true" /> {{ 'Unavailable' }}</dt><dd>{{ explorerRegions.filter(item => !item.bookable).length }}</dd></div>
           </dl>
+          <SynTwinSchedulePlayback v-if="overviewReady" ref="twinPlayback" :sessions="playbackSessions" :selected="twinTime" :date="date"
+            :room-count="explorerRooms.length" :ready="overviewReady" @change="twinTime = $event" />
           <div class="explorer-grid">
             <section class="module-panel explorer-map-panel">
               <div class="explorer-section-head">
-                <h2>{{ 'Building explorer' }}</h2>
+                <h2>Building explorer</h2>
                 <div class="explorer-switch">
-                  <button class="review-toggle" :aria-pressed="twinMode === 'map'" @click="twinMode = 'map'">{{ 'Floor plan' }}</button>
-                  <button class="review-toggle" :aria-pressed="twinMode === 'room'" @click="twinMode = 'room'">{{ 'Room view' }}</button>
+                  <button class="review-toggle" :aria-pressed="twinMode === 'map'" @click="twinMode = 'map'">3D projection</button>
+                  <button class="review-toggle" :aria-pressed="twinMode === 'room'" @click="twinPlayback?.stop(); twinMode = 'room'">{{ 'Room view' }}</button>
                 </div>
               </div>
-              <SynTwinSpatialMap v-if="twinMode === 'map'" :building="explorerBuilding" :regions="explorerRegions" :selected="explorerRoom.id" @select="roomId = $event" />
+              <SynTwinSpatialMap v-if="twinMode === 'map'" :building="explorerBuilding" :regions="explorerRegions"
+                :selected="explorerRoom.id" :selected-seat="twinSeat" :context="date + ' · ' + timeRange(twinTime) + ' MYT'" room-action
+                @select="twinPlayback?.stop(); roomId = $event" @seat="selectTwinSeat" @inspect="twinPlayback?.stop()" @reserve="continueFromTwin"
+                @open="twinPlayback?.stop(); roomId = $event; twinMode = 'room'" />
               <template v-else>
                 <div class="room-view-toolbar">
                   <label>{{ 'Classroom' }} <select :value="explorerRoom.id" @change="roomId = ($event.target as HTMLSelectElement).value">
@@ -818,27 +931,33 @@ async function signOut() {
                   </select></label>
                   <span>{{ timeRange(twinTime) }} MYT</span>
                 </div>
-                <p v-if="!twinSlot?.shared">{{ 'Seats can be selected during shared booking times.' }}</p>
-                <SynTwinSeatMap :capacity="explorerRoom.seats" :unavailable="twinSlot?.occupied ?? []"
-                  :demo-reserved="twinSlot?.demoReserved ?? []" :selected="twinSeat" :can-select="twinCanBook && !!twinSlot?.shared" @select="twinSeat = $event; twinMessage = ''" />
+                <p v-if="overviewReady && !twinSlot?.shared">{{ 'Seats can be selected during shared booking times.' }}</p>
+                <SynTwinSeatMap v-if="overviewReady" :capacity="explorerRoom.seats" :unavailable="twinSlot?.occupied ?? []"
+                  :demo-reserved="twinSlot?.demoReserved ?? []" :selected="twinSeat" :can-select="twinCanBook && !!twinSlot?.shared" @select="selectTwinSeat" />
                 <p v-if="twinMessage" role="status">{{ twinMessage }}</p>
                 <p v-if="twinSeat !== null && !twinSeatAvailable" role="alert">{{ 'This seat is no longer available. Choose another seat.' }}</p>
               </template>
-              <p v-if="twinMode === 'map'" class="explorer-legend"><span>○ {{ 'Bookable' }}</span><span>× {{ 'Unavailable' }}</span><span>■ {{ 'Selected' }}</span></p>
             </section>
             <section class="module-panel explorer-inspector">
               <p class="explorer-caption">{{ 'Selected classroom' }}</p>
               <h2>{{ explorerRoom.name }}</h2>
               <p>{{ explorerRoom.building }}<template v-if="explorerRoom.floor"> · {{ explorerRoom.floor }}</template> · {{ explorerRoom.id.toUpperCase() }} · {{ explorerRoom.seats }} {{ 'seats' }}</p>
               <p v-if="explorerRoom.facilities?.length">{{ explorerRoom.facilities.join(' · ') }}</p>
-              <h3>{{ 'Daily availability' }} (MYT)</h3>
-              <div class="explorer-timeline">
-                <button v-for="entry in dailyTwinSlots" :key="entry.time" class="review-toggle" :data-reason="entry.slot?.reason" :aria-pressed="twinTime === entry.time" @click="twinTime = entry.time">
-                  <strong>{{ timeRange(entry.time) }}</strong>
-                  <small>{{ twinBookable(entry.slot, explorerRoom) ? (entry.slot?.shared ? 'Individual seat' : 'Whole classroom') : unavailableLabel(entry.slot) }}</small>
-                </button>
+              <div v-if="overviewReady && twinSeatMetrics" class="twin-capacity">
+                <div class="twin-capacity-heading">
+                  <h3>Shared seat allocation</h3><strong>{{ twinSeatMetrics.available }} / {{ twinSeatMetrics.capacity }}</strong>
+                </div>
+                <div class="capacity-track" aria-hidden="true">
+                  <span v-if="twinSeatMetrics.available" :style="{ flexGrow: twinSeatMetrics.available }"></span>
+                  <span v-if="twinSeatMetrics.reserved" :style="{ flexGrow: twinSeatMetrics.reserved }" data-kind="reserved"></span>
+                  <span v-if="twinSeatMetrics.sample" :style="{ flexGrow: twinSeatMetrics.sample }" data-kind="sample"></span>
+                </div>
+                <ul class="capacity-legend">
+                  <li>{{ twinSeatMetrics.available }} available</li><li data-kind="reserved">{{ twinSeatMetrics.reserved }} reserved</li>
+                  <li v-if="twinSeatMetrics.sample" data-kind="sample">{{ twinSeatMetrics.sample }} demo holds</li>
+                </ul>
               </div>
-              <div class="explorer-booking" aria-live="polite">
+              <div v-if="overviewReady" class="explorer-booking" aria-live="polite">
                 <template v-if="twinCanBook">
                   <template v-if="twinSlot?.shared && twinSeatAvailable">
                     <div class="selected-seat-heading"><Armchair :size="20" aria-hidden="true" /><div><small>{{ 'Selected seat' }}</small><strong>{{ 'Seat' }} {{ String(twinSeat).padStart(2, '0') }}</strong></div></div>
@@ -852,19 +971,45 @@ async function signOut() {
                   <template v-else>
                     <strong>{{ (twinSlot?.shared ? 'Individual seat' : 'Whole classroom') }}</strong>
                     <p>{{ timeRange(twinTime) }} MYT</p>
-                    <p v-if="twinSlot?.shared">{{ explorerRoom.seats - twinSlot.occupied.length }} {{ 'seats' }} · {{ 'Available' }}</p>
                   </template>
                   <p>{{ 'New bookings are submitted for approval.' }}</p>
                   <button class="primary" @click="continueFromTwin">{{ twinSeatAvailable ? 'Continue with seat' + ' ' + String(twinSeat).padStart(2, '0') : (twinSlot?.shared ? 'Choose a seat' : 'Continue to booking') }} <ArrowRight :size="16" aria-hidden="true" /></button>
                 </template>
                 <template v-else>
-                  <strong class="schedule-unavailable">{{ unavailableLabel(twinSlot) }} · {{ timeRange(twinTime) }}</strong>
-                  <p>{{ (dailyTwinSlots.some(entry => twinBookable(entry.slot, explorerRoom)) ? 'Choose a bookable time in the daily timeline.' : 'Choose another classroom or date.') }}</p>
+                  <strong class="schedule-unavailable">{{ roomSlotStatus(twinSlot, explorerRoom) }} · {{ timeRange(twinTime) }}</strong>
+                  <p v-if="!twinAlternatives.length">No bookable sessions remain on this date.</p>
                 </template>
+              </div>
+              <div v-if="overviewReady && twinAlternatives.length" class="twin-alternatives">
+                <h3>Other available sessions</h3>
+                <button v-for="alternative in twinAlternatives" :key="alternative.classroom.id + alternative.time"
+                  type="button" class="review-toggle" @click="chooseTwinSession(alternative.classroom.id, alternative.time)">
+                  <span><strong>{{ alternative.classroom.name }} · {{ timeRange(alternative.time) }}</strong><small>{{ alternative.label }}</small></span>
+                  <ArrowRight :size="15" aria-hidden="true" />
+                </button>
               </div>
             </section>
           </div>
-          <p class="explorer-caption">{{ 'Pending requests and approved reservations can hold a time or seat. Live occupancy is unavailable.' }}</p>
+          <section v-if="overviewReady" class="module-panel twin-schedule" aria-labelledby="twin-schedule-title">
+            <header class="explorer-heading">
+              <div><h2 id="twin-schedule-title">Classroom schedule</h2><p>Choose a session to load it in the model.</p></div>
+              <span>{{ date }} · MYT</span>
+            </header>
+            <div class="schedule-scroll" role="region" aria-label="Classroom schedule by time" tabindex="0">
+              <table>
+                <thead><tr><th scope="col">Classroom</th><th v-for="entry in times" :key="entry" scope="col">{{ timeRange(entry) }}</th></tr></thead>
+                <tbody><tr v-for="{ classroom, sessions } in twinSchedule" :key="classroom.id">
+                  <th scope="row">{{ classroom.name }}</th>
+                  <td v-for="session in sessions" :key="session.time">
+                    <button type="button" :data-open="session.open" :aria-pressed="explorerRoom.id === classroom.id && twinTime === session.time"
+                      :aria-label="classroom.name + ', ' + timeRange(session.time) + ', ' + session.label"
+                      @click="chooseTwinSession(classroom.id, session.time)">{{ session.label }}</button>
+                  </td>
+                </tr></tbody>
+              </table>
+            </div>
+            <p class="explorer-caption">Availability reflects scheduled classes, pending requests and approved bookings.</p>
+          </section>
           <section v-if="explorerBuilding === 'N28'" class="module-panel campus-reference" aria-labelledby="twin-campus-heading">
             <h2 id="twin-campus-heading">{{ 'Building information' }}</h2>
             <div class="campus-reference-grid">
@@ -890,14 +1035,14 @@ async function signOut() {
       <section v-if="!showReview && currentPanel === 'notifications'" id="notifications" class="notification-page" aria-labelledby="notification-heading">
         <header class="new-booking-header">
           <div><h1 id="notification-heading">{{ 'Notifications' }}</h1><p>{{ 'Stay updated on your booking requests.' }}</p></div>
-          <button type="button" class="review-toggle notification-read-all" :disabled="!unread || !!requestsError" @click="markNoticesRead(unreadNotices)">
+          <button type="button" class="review-toggle notification-read-all" :disabled="!unread || !!requestsError" @click="markFromNotificationList(unreadNotices)">
             <CheckCheck :size="17" aria-hidden="true" /> {{ 'Mark all as read' }}
           </button>
         </header>
         <section class="module-panel notification-panel" :aria-busy="!requestsLoaded && !requestsError">
           <div class="notification-filters" role="group" :aria-label="'Filter notifications'">
-            <button type="button" class="review-toggle" :aria-pressed="noticeFilter === 'all'" @click="noticeFilter = 'all'">{{ 'All' }}</button>
-            <button type="button" class="review-toggle" :aria-pressed="noticeFilter === 'unread'" @click="noticeFilter = 'unread'">{{ 'Unread' }} ({{ unread }})</button>
+            <button type="button" ref="allNoticesButton" class="review-toggle" :aria-pressed="noticeFilter === 'all'" @click="noticeFilter = 'all'">{{ 'All' }}</button>
+            <button type="button" ref="unreadFilterButton" class="review-toggle" :aria-pressed="noticeFilter === 'unread'" @click="noticeFilter = 'unread'">{{ 'Unread' }} ({{ unread }})</button>
           </div>
           <p v-if="requestsError" class="outage" role="alert">{{ requestsError }} <button class="review-toggle" @click="refreshRequests">{{ 'Retry' }}</button></p>
           <p v-else-if="!requestsLoaded" class="notification-state" role="status">{{ 'Loading notifications…' }}</p>
@@ -914,7 +1059,7 @@ async function signOut() {
                 <p class="notification-booking">{{ item.booking.roomName }} · {{ item.booking.building }} · {{ bookingDate(item.date) }} · {{ timeRange(item.time) }} MYT</p>
                 <div class="notification-actions">
                   <button type="button" class="review-toggle" :disabled="pending" @click="openNotice(item)">{{ 'View booking' }} <ArrowRight :size="15" aria-hidden="true" /></button>
-                  <button v-if="noticeUnread(item)" type="button" class="review-toggle" @click="markNoticesRead([item])">{{ 'Mark as read' }}</button>
+                  <button v-if="noticeUnread(item)" type="button" class="review-toggle" @click="markFromNotificationList([item])">{{ 'Mark as read' }}</button>
                 </div>
               </div>
             </li>
@@ -984,7 +1129,7 @@ async function signOut() {
             <div><dt>{{ 'Approval status' }}</dt><dd><span class="status" :data-status="receipt.status">{{ (receipt.status) }}</span></dd></div>
           </dl>
           <div class="booking-receipt-actions">
-            <RouterLink class="primary" :to="{ hash: '#requests' }">{{ 'My bookings' }} <ArrowRight :size="16" /></RouterLink>
+            <RouterLink class="primary" :to="{ hash: '#requests' }" @click="receipt = null">{{ 'My bookings' }} <ArrowRight :size="16" /></RouterLink>
             <button class="review-toggle" :disabled="pending" @click="startAnotherBooking">{{ 'New booking' }}</button>
           </div>
         </section>
@@ -1433,7 +1578,7 @@ figcaption,.hero-legend{display:flex;justify-content:space-between;align-items:c
   .overview-totals dd{margin-inline-start:0}
   .preview-map{padding:8px}
 }
-.digital-explorer{display:grid;gap:16px;color:#172a43}
+.digital-explorer{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;color:#172a43}
 .explorer-heading,.explorer-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .explorer-heading h1{margin:0;font-size:clamp(25px,4vw,32px);font-weight:650}
 .explorer-heading p,.explorer-caption{margin:4px 0 0;color:#475970;font-size:13px}
@@ -1442,11 +1587,11 @@ figcaption,.hero-legend{display:flex;justify-content:space-between;align-items:c
 .explorer-toolbar label{display:grid;gap:4px;font-size:13px;font-weight:650}
 .explorer-toolbar :is(input,select){min-height:44px;max-width:100%;padding:8px;border:1px solid #a4b4c7;border-radius:6px;background:white}
 .explorer-counts{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.explorer-counts div{background:white;border:1px solid var(--line);border-radius:8px;padding:8px 16px}
+.explorer-counts{gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.explorer-counts div{background:white;padding:10px 16px}.explorer-counts div+div{border-left:1px solid var(--line)}
 .explorer-counts dt{font-size:13px;color:#475970}
 .explorer-counts dd{margin:4px 0 0;font-weight:700;font-size:24px}
-.explorer-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:16px;align-items:start}
-.explorer-grid .module-panel{padding:16px;min-width:0}
+.explorer-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,30%);gap:16px;align-items:start}
+.explorer-grid .module-panel{padding:16px;min-width:0}.explorer-map-panel{padding:10px!important}
 .explorer-grid h2{margin:0;font-size:19px;font-weight:650}
 .explorer-grid h3{margin:16px 0 8px;font-size:15px;font-weight:650}
 .explorer-section-head{margin-bottom:8px}
@@ -1463,6 +1608,32 @@ figcaption,.hero-legend{display:flex;justify-content:space-between;align-items:c
 .workspace .brand a,.workspace-sidebar a{ text-decoration:none }
 @container(max-width:760px){.explorer-grid{grid-template-columns:minmax(0,1fr)}}
 @container(max-width:400px){.explorer-toolbar label{flex:1 1 125px}.explorer-counts div,.explorer-grid .module-panel{padding:8px}}
+ .twin-location{font-weight:650}
+.twin-alternatives{margin-top:16px;padding-top:4px;border-top:1px solid var(--line)}
+.twin-alternatives button{width:100%;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left}
+.twin-alternatives strong,.twin-alternatives small{display:block}.twin-alternatives strong{font-size:12px}.twin-alternatives small{color:var(--muted);font-size:11px}
+.availability-sync{display:flex;align-items:center;gap:6px;margin:0 0 8px auto;font-size:12px;color:var(--muted)}
+.twin-capacity{padding:12px 0;margin-top:14px;border-block:1px solid var(--line)}
+.twin-capacity-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.twin-capacity-heading h3{margin:0;font-size:13px}.twin-capacity-heading strong{font-variant-numeric:tabular-nums;font-size:14px}
+.capacity-track{display:flex;height:8px;margin-top:8px;overflow:hidden;border-radius:3px;background:#d8e1e8;gap:2px}
+.capacity-track span,.capacity-legend li::before{background:#277e65}
+.capacity-track [data-kind=reserved],.capacity-legend [data-kind=reserved]::before{background:#b67635}
+.capacity-track [data-kind=sample],.capacity-legend [data-kind=sample]::before{background:#8c7ba8}
+.capacity-track span{flex-basis:0}
+.capacity-legend{display:flex;flex-wrap:wrap;gap:6px 12px;list-style:none;margin:8px 0 0;padding:0;font-size:11px}
+.capacity-legend li{display:inline-flex;align-items:center;gap:4px}.capacity-legend li::before{content:'';width:7px;height:7px;border-radius:2px}
+.twin-schedule{padding:14px 16px}.twin-schedule h2{margin:0;font-size:20px}
+.twin-schedule header{margin-bottom:10px}.twin-schedule header>span{font-size:12px;color:var(--muted)}
+.schedule-scroll{overflow:auto;border:1px solid var(--line);border-radius:6px}
+.twin-schedule table{min-width:595px;width:100%;border-collapse:collapse;font-size:13px;text-align:left}
+.twin-schedule :is(th,td){padding:8px;border-bottom:1px solid var(--line)}.twin-schedule tbody tr:last-child :is(th,td){border-bottom:0}
+.twin-schedule thead{background:#edf2f6;color:#304655}
+.twin-schedule td button{width:100%;min-height:37px;padding:5px 7px;border:1px solid #e3d5c5;border-radius:4px;background:#faf4eb;color:#663d21;text-align:left;cursor:pointer;transition:background-color 140ms,border-color 140ms}
+.twin-schedule td button[data-open=true]{background:#ebf4ed;border-color:#d2e4d7;color:#205840}
+.twin-schedule td button:hover{border-color:#577f99}.twin-schedule td button[aria-pressed=true]{background:#e3eff8;color:#173d59}
+[data-appearance=dark] .twin-schedule thead{background:#24364a;color:#d8e5ec}
+@media(prefers-reduced-motion:reduce){.twin-schedule td button{transition:none}}
 .campus-reference{padding:16px}
 .campus-reference h2{margin:0 0 8px;font-size:18px;font-weight:650}
 .campus-reference-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}

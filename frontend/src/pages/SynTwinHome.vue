@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { guides } from './syntwinGuide'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import SynTwinBrand from '../components/SynTwinBrand.vue'
-import { ArrowRight, ArrowUpRight, Armchair, Building2, DoorOpen, MapPin } from 'lucide-vue-next'
+import SynTwinSpatialMap from '../components/SynTwinSpatialMap.vue'
+import { ArrowRight, ArrowUpRight, Armchair, Building2 } from 'lucide-vue-next'
 const route = useRoute()
 const page = computed(() => route.path.split('/').pop() || 'home')
 const guide = computed(() => guides[page.value as keyof typeof guides])
-const unavailableSeats = new Set([2, 5, 10, 15])
-const seatNumbers = Array.from({ length: 24 }, (_, index) => index + 1)
+const previewRoom = ref('bk3')
+const modelRooms = [
+  { id: 'bk3', name: 'Bilik Kuliah 3', seats: 72, status: 'Preview' },
+  { id: 'bk4', name: 'Bilik Kuliah 4', seats: 54, status: 'Preview' },
+]
 </script>
 <template>
   <div id="syntwin-top" class="syntwin">
@@ -58,24 +62,15 @@ const seatNumbers = Array.from({ length: 24 }, (_, index) => index + 1)
         <div class="wrap hero-grid">
           <div class="hero-copy">
             <p class="eyebrow">{{ 'UTM Faculty of Computing' }}</p>
-            <h1>{{ 'Find the right classroom.' }}</h1>
-            <p class="intro">{{ 'Compare available spaces at the Faculty of Computing, request a room or seat, and track the outcome from your student workspace.' }}</p>
+            <h1>Understand your space.</h1>
+            <p class="intro">Explore a three-dimensional model of Building N28 and find a room or seat in the student workspace.</p>
             <div class="hero-actions">
               <RouterLink class="primary" to="/syntwin/login">{{ 'Open student workspace' }} <ArrowRight :size="17" /></RouterLink>
               <RouterLink to="/syntwin/booking-options">{{ 'Booking options' }}</RouterLink>
             </div>
           </div>
-          <figure class="hero-plan">
-            <figcaption><span><MapPin :size="16" /> N28 · Bilik Kuliah 3</span><span class="plan-label">SAMPLE FLOOR PLAN</span></figcaption>
-            <div class="blueprint" role="img" aria-label="Illustrative classroom floor plan with available and unavailable seats">
-              <div class="screen">{{ 'Teaching area' }}</div>
-              <div class="hero-seats" aria-hidden="true">
-                <span v-for="number in seatNumbers" :key="number" :class="{ unavailable: unavailableSeats.has(number) }">{{ unavailableSeats.has(number) ? '×' : number }}</span>
-              </div>
-              <div class="entry"><DoorOpen :size="15" /> {{ 'Entrance' }}</div>
-            </div>
-            <div class="hero-legend"><span><i></i> {{ 'Available' }}</span><span><i></i> {{ 'Unavailable' }}</span></div>
-          </figure>
+          <SynTwinSpatialMap :regions="modelRooms" :selected="previewRoom" building="N28"
+            context="UTM Faculty of Computing · Model preview" preview @select="previewRoom = $event" />
         </div>
       </section>
 
@@ -193,20 +188,15 @@ const seatNumbers = Array.from({ length: 24 }, (_, index) => index + 1)
 nav,.nav-action,.hero-actions,.primary{display:flex;align-items:center}
 nav{gap:24px;font-size:14px}.syntwin a{color:var(--blue);text-decoration:none}.syntwin a:hover{text-decoration:underline}.syntwin a:focus-visible{outline:3px solid #6186d0;outline-offset:4px}
 .nav-action{gap:7px;font-weight:650}.hero{background:#f3f7fc;border-bottom:1px solid var(--line)}
-.hero-grid{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(30px,6vw,84px);padding-block:clamp(48px,8vw,108px)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);align-items:center;gap:clamp(24px,4vw,64px);padding-block:clamp(48px,8vw,108px)}
 .eyebrow{font-size:14px;font-weight:650;color:#3e5675;margin:0 0 16px}
 h1,h2,h3{margin:0;font-weight:680;letter-spacing:-.04em;line-height:1.1}
 h1{font-size:clamp(48px,6.4vw,84px);max-width:9ch}.intro{max-width:40ch;color:var(--muted);font-size:18px;margin:20px 0 26px}
 .hero-actions{gap:18px;flex-wrap:wrap;font-size:14px}.hero-actions .primary{gap:8px;background:var(--blue);color:#fff;border-radius:6px;padding:12px 16px;font-weight:650}
-.hero-plan{margin:0;padding:18px;border:1px solid #354b65;border-radius:10px;background:#12253c;color:#e3edf8}
 figcaption,.hero-legend{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px}
 figcaption>span:first-child,.entry,.hero-legend span{display:flex;align-items:center;gap:7px}.plan-label{color:#c1d0e4;font-size:11px}
 .blueprint{margin-block:14px;padding:16px;border:1px solid #3e5875;border-radius:6px;background:#172e49}
 .screen{text-align:center;padding:5px;background:#264565;border-radius:3px;font-size:12px}
-.hero-seats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:16px 0}
-.hero-seats span{display:grid;place-items:center;height:28px;border-radius:4px;background:#204c4f;color:#d0f5e5;border:1px solid #598b82;font-size:12px}
-.hero-seats .unavailable{background:#4e3447;color:#f9d4e3;border-color:#a07189}
-.entry{justify-content:end;color:#c1d0e4;font-size:12px}.hero-legend{justify-content:start;gap:18px}.hero-legend i{width:8px;height:8px;border-radius:50%;background:#9dd8bb}.hero-legend span+span i{background:#e5a9c2}
 .options{padding-block:48px 54px}.options h2{font-size:clamp(28px,4vw,40px)}
 .option-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px}.option-grid article{padding:20px 22px;border-left:3px solid #c5d6ec;background:#f6f8fb}.option-icon{color:var(--blue);display:inline-flex;margin-bottom:10px}.option-grid h3{font-size:21px}.option-grid p{color:var(--muted);margin:7px 0 0}
 .site-footer{background:#f6f8fb;border-top:1px solid var(--line)}.footer-top{border-bottom:1px solid var(--line)}.footer-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding-block:24px}
@@ -230,8 +220,10 @@ h1{max-width:12ch;font-size:clamp(44px,5.6vw,76px)}
 .campus-feature figure{margin:0}.campus-feature .campus-art{display:block;width:100%;height:auto;border:1px solid #c8d7eb;border-radius:10px}
 .campus-feature figcaption{margin-top:8px;color:var(--muted)}.campus-feature h2{font-size:clamp(29px,4vw,44px)}.campus-feature p{color:var(--muted);margin:14px 0}.campus-feature a{display:inline-flex;align-items:center;gap:8px;font-weight:650}
 @media(max-width:760px){.campus-feature{grid-template-columns:1fr;padding-block:38px}}
-.hero{background-color:#f3f7fc;background-image:linear-gradient(90deg,#9ab5d51a 1px,transparent 1px),linear-gradient(#9ab5d51a 1px,transparent 1px);background-size:28px 28px}
-.hero-plan{box-shadow:0 22px 36px #12253c25}.campus-feature{border-bottom:1px solid var(--line)}
+.hero{background:#f5f7f9}
+.hero .hero-grid{padding-block:clamp(35px,5vw,68px)}
+.hero h1{font-size:clamp(42px,5.4vw,72px);letter-spacing:-.05em;line-height:1.02}
+.campus-feature{border-bottom:1px solid var(--line)}
 .status-guide{display:grid;grid-template-columns:1fr 1.45fr;gap:clamp(24px,6vw,76px);padding-block:56px;border-bottom:1px solid var(--line)}
 .status-guide h2{font-size:clamp(28px,4vw,40px)}.status-guide p,.status-list dd{color:var(--muted);margin:8px 0 0}.status-list{margin:0;display:grid;gap:10px}
 .status-list>div{display:grid;grid-template-columns:100px 1fr;align-items:start;gap:10px;background:#f5f8fc;border:1px solid var(--line);border-radius:6px;padding:13px}.status-list dd{margin:0}.status-list dt span{display:inline-block;padding:3px 8px;border-radius:4px;font-size:13px;font-weight:700}.pending{color:#774609;background:#fff1d5}.approved{color:#14583a;background:#dcf3e7}.declined{color:#812b48;background:#f7e4eb}
